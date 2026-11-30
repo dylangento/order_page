@@ -135,6 +135,7 @@ export async function createViewer(canvas, base = 'm/', extra = []) {
   const qvao = gl.createVertexArray(); gl.bindVertexArray(qvao); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
 
   const parts = {}; // name -> gpu mesh
+  const texWait = [];
   // textures (photographed prints on retail packs); unit 1, 1x1 white when a part has none
   const dummyTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, dummyTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
   function loadTex(url) {
@@ -157,7 +158,7 @@ export async function createViewer(canvas, base = 'm/', extra = []) {
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, p.idx32 ? new Uint32Array(buf, p.ioff, p.icount) : new Uint16Array(buf, p.ioff, p.icount), gl.STATIC_DRAW);
       gl.bindVertexArray(null);
       const P = parts[(meta.prefix || '') + p.name] = { ...p, vao, hi: p.lo.map((v, i) => v + p.ext[i]) };
-      if (p.tex) loadTex(base + p.tex).then(t => { P.texObj = t; dirty = true; }).catch(() => { });
+      if (p.tex) texWait.push(loadTex(base + p.tex).then(t => { P.texObj = t; dirty = true; }).catch(() => { }));
     }
     return meta;
   }
@@ -184,20 +185,65 @@ export async function createViewer(canvas, base = 'm/', extra = []) {
   const mT = (x, y, z) => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]);
   const mRy = b => { const c = Math.cos(b), s = Math.sin(b); return new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]); };
   const mRz = b => { const c = Math.cos(b), s = Math.sin(b); return new Float32Array([c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]); };
-  const KIT_ITEMS = [   // name, in the tray (x, y, yaw, z), scattered round the box (x, y, yaw); first one out is on top
-    ['tk_usb', [0.147, -0.11, 0, 0.026], [0.39, 0.15, -0.4]], ['tk_cable', [0.147, 0.105, 0, 0], [0.06, -0.40, 0.5]], ['tk_hub', [0.147, -0.11, 0, 0], [0.41, -0.14, 0.3]]];
-  function kitItems(ghostOnly) {
-    const K = mT(KIT.K[0], KIT.K[1], 0), L = [];
+  const KIT_AT = { pro: [0.6, -0.8], luna: [0.75, -0.75], skye: [0.85, -0.8] };
+  // accessories shipped with Luna / Skye, laid out on the floor beside the robot (x, y, yaw); the Ethernet switch only with Thor
+  const INC_AT = { luna: [0.45, 0.48], skye: [0.55, 0.52], pro: [0.6, 0.45] };
+  // accessories laid out tidily: upright, axis-aligned, in rows along +y (side by side from the default view), rows stacked along +x
+  function tidy(names, o, rowW, gap = 0.04) {
+    const out = []; let y = 0, x = 0, rowD = 0;
+    for (const n of names) {
+      const p = parts[n]; if (!p) continue;
+      const w = p.hi[1] - p.lo[1], d = p.hi[0] - p.lo[0];
+      if (y > 0 && y + w > rowW) { y = 0; x += rowD + gap; rowD = 0; }
+      out.push([n, m4.mul(hoverM(n), mT(o[0] + x - p.lo[0], o[1] + y - p.lo[1], -p.lo[2])), false]);
+      y += w + gap; rowD = Math.max(rowD, d);
+    }
+    return out;
+  }
+  // optional charging equipment for Luna / Skye, on the floor to the robot's left (x, y, yaw)
+  const OPT_AT = { opt_dock: [-0.05, -0.95, 0], opt_bay: [-0.65, -0.95, 0] };
+  function optItems(includeGhosts) {
+    if (state.product !== 'luna' && state.product !== 'skye') return [];
+    const L = [];
+    for (const [n, k] of [['opt_dock', 'dock'], ['opt_bay', 'bay']]) {
+      const p = parts[n]; if (!p) continue;
+      const cnt = +state[k] || 0, on = cnt > 0, a = OPT_AT[n]; if (!on && !(includeGhosts && state.optGhost)) continue;
+      const c = [(p.lo[0] + p.hi[0]) / 2, (p.lo[1] + p.hi[1]) / 2, p.lo[2]], w = p.hi[0] - p.lo[0];
+      for (let i = 0; i < Math.max(1, cnt); i++)   // battery stations side by side (0–2)
+        L.push([n, m4.mul(on ? hoverM(n) : m4.I, m4.mul(mT(a[0] - i * (w + 0.06), a[1], 0), m4.mul(mRz(a[2]), mT(-c[0], -c[1], -c[2])))), !on]);
+    }
+    return L;
+  }
+  function incNames() {
+    if (state.product === 'pro') return ['inc_power', 'inc_estop'];
+    return ['inc_charger', 'inc_mains', 'inc_harness', 'inc_485', ...(state.thor ? ['inc_switch', 'inc_cable', 'inc_cable'] : ['inc_cable']), 'inc_pad', 'inc_dock'];   // Thor: switch + 2 cable packs
+  }
+  function incItems() {
+    const o = INC_AT[state.product];
+    if (!o || !state.incl || !parts[state.product === 'pro' ? 'inc_power' : 'inc_pad']) return [];
+    return tidy(incNames(), o, state.product === 'pro' ? 0.5 : 0.8);
+  }
+  // Marvin controller kit: same tidy rows, anchored where the kit used to lie
+  let CTRL_O = null;
+  function ctrlItems(names) {
+    if (!CTRL_O) { let lx = 1e9, ly = 1e9; for (const n of CTRL_SET) if (parts[n]) { lx = Math.min(lx, parts[n].lo[0]); ly = Math.min(ly, parts[n].lo[1]); } CTRL_O = [lx, ly]; }
+    return tidy(names, CTRL_O, 0.7);
+  }
+  const KIT_ITEMS = [   // name, in the tray (x, y, yaw, z), where it lands in front of the box (x, y, yaw); first one out is on top
+    ['tk_usb', [0.147, -0.11, 0, 0.026], [0.35, -0.2, 0]], ['tk_cable', [0.147, 0.105, 0, 0], [0.36, 0.2, 0]], ['tk_hub', [0.147, -0.11, 0, 0], [0.35, 0, 0]]];   // land in a neat row in front of the box
+  function kitItems(ghostOnly, packed = false) {   // packed: lids open, everything still in the tray (thumbnail)
+    const KP = KIT_AT[state.product] || KIT.K, K = mT(KP[0], KP[1], 0), L = [];
     if (ghostOnly) return [['tk_box', K, true], ['tk_lid', m4.mul(K, mT(-KBW / 2, 0, KBH)), true]];
     const ease = x => x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2, u = ease(KIT.u), cl = x => Math.min(1, Math.max(0, x));
     const lid = Math.max(KIT.h * 0.55, u * 1.95);
     L.push(['tk_box', K, false], ['tk_lid', m4.mul(K, m4.mul(mT(-KBW / 2, 0, KBH), mRy(-lid))), false]);
     // Quest 3 clamshell case: hinge at the back, lid flips up and stays open inside the box; headset shows once it is open
     const C = m4.mul(K, m4.mul(mT(-0.075, -0.0165, KWALL), mRz(Math.PI))), phi = Math.PI - (Math.PI - 1.5) * ease(cl((KIT.u - 0.35) / 0.55));
-    L.push(['tk_case', C, false], ['tk_clid', m4.mul(C, m4.mul(mT(0.119, 0, 0.056), mRy(-phi))), false]);
-    if (phi < 2.7) L.push(['tk_quest', C, false]);
+    const [cs, cl_, hs] = state.product === 'pro' ? ['tk_case', 'tk_clid', 'tk_quest'] : ['tk_pcase', 'tk_pclid', 'tk_pico'];   // Pro: Meta Quest 3; Luna / Skye: PICO 4 Ultra + motion trackers
+    L.push([cs, C, false], [cl_, m4.mul(C, m4.mul(mT(0.119, 0, 0.056), mRy(-phi))), false]);
+    if (phi < 2.7) L.push([hs, C, false]);
     KIT_ITEMS.forEach(([n, a, b], i) => {   // staggered jump out of the tray
-      const k = cl((KIT.u - 0.12 - i * 0.12) / 0.55), e = ease(k), z0 = KWALL + a[3];
+      const k = packed ? 0 : cl((KIT.u - 0.12 - i * 0.12) / 0.55), e = ease(k), z0 = KWALL + a[3];
       const x = a[0] + (b[0] - a[0]) * e, y = a[1] + (b[1] - a[1]) * e, z = z0 * (1 - e) + 0.30 * Math.sin(Math.PI * e), yaw = a[2] + (b[2] - a[2]) * e + Math.sin(Math.PI * e) * 0.8;
       L.push([n, m4.mul(K, m4.mul(mT(x, y, k >= 1 ? 0 : z), mRz(yaw))), false]);
     });
@@ -223,11 +269,15 @@ precision mediump float; uniform vec4 uId; out vec4 f; void main(){ f = uId; }`)
     if (!marvin && parts[state.product + '_body']) L.push([state.product + '_body', m4.I, false]);
     if (!marvin && parts[state.product + '_base']) L.push([state.product + '_base', m4.I, false]);
     if (!marvin && parts[state.product + '_head']) L.push([state.product + '_head', m4.I, false]);
-    if (marvin) for (const k of ['frame', 'base', 'ctrl', 'psu']) {
-      const ns = k === 'ctrl' ? CTRL_SET : [k];
-      for (const n of ns) { if (n.startsWith('kit_') && !state.show.kit) continue; if (state.show[k]) L.push([n, hoverM(n), false]); else if (includeGhosts) L.push([n, m4.I, true]); }
+    if (marvin) for (const k of ['frame', 'base', 'psu']) {
+      if (state.show[k]) L.push([k, hoverM(k), false]); else if (includeGhosts) L.push([k, m4.I, true]);
     }
-    if (parts.tk_box && state.product === 'pro' && (state.teleop || (includeGhosts && state.teleopGhost))) L.push(...kitItems(!state.teleop));
+    if (marvin && parts.ctrl) {
+      if (state.show.ctrl) L.push(...ctrlItems(CTRL_SET.filter(n => state.show.kit || !n.startsWith('kit_'))));
+      else if (includeGhosts) L.push(...ctrlItems(['ctrl']).map(([n, M]) => [n, M, true]));
+    }
+    L.push(...incItems(), ...optItems(includeGhosts));
+    if (parts.tk_box && KIT_AT[state.product] && (state.product === 'pro' || parts.tk_pico) && (state.teleop || (includeGhosts && state.teleopGhost))) L.push(...kitItems(!state.teleop));
     if (parts.coil && state.product === 'marvin' && (state.coil || (includeGhosts && state.coilGhost))) for (const M of COILS) L.push(['coil', state.coil ? m4.mul(M, hoverM('coil')) : M, !state.coil]);   // one pair = 2 cables
     if (!a) return L;
     for (const s of ['L', 'R']) {
@@ -424,7 +474,7 @@ precision mediump float; uniform vec4 uId; out vec4 f; void main(){ f = uId; }`)
   }
 
   function pick(px, py) {
-    const names = Object.keys(hover.info).filter(n => state.show.ctrl || !CTRL_SET.includes(n)).filter(n => state.show.kit || !n.startsWith('kit_')).filter(n => parts[n] && (CTRL_SET.includes(n) ? state.show.ctrl : n === 'coil' ? state.coil : n.startsWith('tk_') ? state.teleop && state.product === 'pro' && (KIT.u > 0.9 || n === 'tk_box' || n === 'tk_lid') : state.show[n]));
+    const names = Object.keys(hover.info).filter(n => state.show.ctrl || !CTRL_SET.includes(n)).filter(n => state.show.kit || !n.startsWith('kit_')).filter(n => parts[n] && (CTRL_SET.includes(n) ? state.show.ctrl : n === 'coil' ? state.coil : n.startsWith('inc_') ? incItems().some(x => x[0] === n) : n.startsWith('opt_') ? optItems(false).some(x => x[0] === n) : n.startsWith('tk_') ? state.teleop && !!KIT_AT[state.product] && (KIT.u > 0.9 || n === 'tk_box' || n === 'tk_lid') : state.show[n]));
     if (!names.length) return null;
     const w = Math.max(1, canvas.width >> 1), h = Math.max(1, canvas.height >> 1);
     if (w !== pw || h !== ph) {
@@ -503,7 +553,8 @@ precision mediump float; uniform vec4 uId; out vec4 f; void main(){ f = uId; }`)
     armL: () => [[state.arm + ':armL', armX('L')]], armR: () => [[state.arm + ':armR', armX('R')]],
     body: () => items(false).filter(x => /_(body|base|head)$/.test(x[0])),
     robot: () => items(false).filter(x => /(_body|_base|_head|:arm)/.test(x[0])),
-    frame: () => [['frame', m4.I]], base: () => [['base', m4.I]], ctrl: () => CTRL_SET.filter(n => state.show.kit || !n.startsWith('kit_')).map(n => [n, m4.I]), psu: () => [['psu', m4.I]], coil: () => COILS.map(M => ['coil', M]), teleop: () => { const s0 = KIT.u; KIT.u = state.teleop ? 1 : 0; const l = kitItems(false); KIT.u = s0; return l.map(([n, M]) => [n, M]); },
+    frame: () => [['frame', m4.I]], base: () => [['base', m4.I]], ctrl: () => ctrlItems(CTRL_SET.filter(n => state.show.kit || !n.startsWith('kit_'))), psu: () => [['psu', m4.I]], coil: () => COILS.map(M => ['coil', M]), dock: () => optItems(false).filter(x => x[0] === 'opt_dock'), bay: () => optItems(false).filter(x => x[0] === 'opt_bay'),
+    incl: () => { const s = state.incl; state.incl = true; const l = incItems(); state.incl = s; return l; }, teleop: () => { const s0 = KIT.u; KIT.u = state.teleop ? 1 : 0; const l = kitItems(false); KIT.u = s0; return l.map(([n, M]) => [n, M]); },
     // nothing fitted yet: frame the flange area using the outline gripper
     ee: () => { const l = items(false).filter(x => /^(ft_|cam_|grip|fakra|pin8|gport|pcable)/.test(x[0])); return l.length ? l : items(true).filter(x => x[0] === 'grip'); },
     cable: () => items(false).filter(x => /^(cable|bcable|fakra|clip)/.test(x[0])),
@@ -513,7 +564,12 @@ precision mediump float; uniform vec4 uId; out vec4 f; void main(){ f = uId; }`)
       if (!arms[id]) { const meta = await load('arm-' + id).then(m => m); for (const p of meta.parts) { parts[id + ':' + p.name] = parts[p.name]; delete parts[p.name]; } meta.tcpL = new Float32Array(meta.tcpL); meta.tcpR = new Float32Array(meta.tcpR); arms[id] = meta; }
       const first = !state.arm; state.arm = id; dirty = true; if (first) api.focus('all', 0);
     },
-    async setProduct(p) { state.product = p; dirty = true; if (p !== 'marvin' && !parts[p + '_body']) { bodies[p] ??= load(p); await bodies[p]; dirty = true; } },
+    async setProduct(p) {
+      state.product = p; dirty = true;
+      if (p !== 'marvin' && !parts[p + '_body']) { bodies[p] ??= load(p); await bodies[p]; dirty = true; }
+      if (p === 'pro' && !parts.inc_power) { bodies.pacc ??= load('pacc').then(() => { parts.inc_estop = parts['kit_emergency-stop']; }); await bodies.pacc; dirty = true; }   // power harness + e-stop shipped with Marvin Pro
+      if ((p === 'luna' || p === 'skye') && !parts.inc_pad) { bodies.mob ??= load('mob').then(() => { parts.inc_cable = parts.tk_cable; }); await bodies.mob; dirty = true; }   // PICO kit + accessories shipped with the robot
+    },
     setKit(open, instant) { KIT.open = !!open; if (instant) KIT.u = open ? 1 : 0; dirty = true; },
     setHoverInfo(info) { hover.info = info; },
     set(s) { for (const k in s) state[k] = (typeof s[k] === 'object' && s[k] && !Array.isArray(s[k])) ? { ...s[k] } : s[k]; dirty = true; },
@@ -536,8 +592,10 @@ precision mediump float; uniform vec4 uId; out vec4 f; void main(){ f = uId; }`)
       draw(c, w, h, { bg, noGhosts: true }); const url = canvas.toDataURL('image/jpeg', 0.92);
       canvas.width = ow; canvas.height = oh; dirty = true; return url;
     },
+    texReady() { return Promise.all(texWait); },
     thumb(names, w = 320, h = 240, yaw = -0.6, pitch = 0.35) {
-      const list = names.map(n => [n, m4.I, false]); const c = viewFor(list, yaw, pitch, w / h); c.dist *= 0.9;
+      const list = names === 'kit' ? (() => { const s = [KIT.u, KIT.h]; KIT.u = 1; KIT.h = 0; const l = kitItems(false, true); [KIT.u, KIT.h] = s; return l.map(([n, M]) => [n, M, false]); })()
+        : names === 'incl' ? groups.incl().map(([n, M]) => [n, M, false]) : names.map(n => [n, m4.I, false]); const c = viewFor(list, yaw, pitch, w / h); c.dist *= 0.9;
       const ow = canvas.width, oh = canvas.height; canvas.width = w; canvas.height = h;
       draw(c, w, h, { list, noGround: true }); const url = canvas.toDataURL('image/png');
       canvas.width = ow; canvas.height = oh; dirty = true; return url;

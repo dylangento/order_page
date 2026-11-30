@@ -129,6 +129,45 @@ def read_textured(path, skip_hinge=False):
     return dict(tris=np.concatenate(T_), col=np.concatenate(C_), metal=np.concatenate(M_), uv=np.concatenate(U_), textured=np.concatenate(X_),
                 node=np.concatenate(N_), names=[n.get('name') for n in js['nodes']], images=imgs)
 
+
+def conv(t): return t[..., [0, 2, 1]] * [1, -1, 1]          # glTF y-up -> z-up
+def lin2s(c): return np.clip(c, 0, 1) ** (1 / 2.2)
+def mats_of(c, metal, PLASTIC, GENERIC, ALU): return np.where(metal > 0.5, ALU, np.where(c.mean(1) > 0.6, PLASTIC, GENERIC))
+
+
+def case_parts(path, names, PLASTIC, GENERIC, ALU):
+    """clamshell VR case: lower shell, lid (hinge frame, lid flat open towards +x) and the headset kit inside"""
+    Q = read_textured(path, skip_hinge=True)
+    def qsel(sel, hinge_local=False):
+        k = np.isin(Q['node'], [Q['names'].index(n) for n in sel]); t = Q['tris'][k]
+        if hinge_local: t = t - [0.119, 0.056, 0]
+        return conv(t), lin2s(Q['col'][k]), Q['metal'][k]
+    shell = ['Protective shell', 'Protective shell zip', 'Hinge webbing', 'Insert', 'Carry handle']
+    lidn = ['Lid inner lining', 'Lid inner lining zip', 'Lid pocket', 'Pocket zip']
+    rest = [n for n in Q['names'] if n and n not in shell + lidn and not n.startswith('Lid hinge')]
+    out = []
+    for name, sel, hl in zip(names, (shell, lidn, rest), (False, True, False)):
+        t, c, m = qsel(sel, hl); out.append((name, t, c, mats_of(c, m, PLASTIC, GENERIC, ALU), 0.00002, 35))
+    return out
+
+
+def floor_part(name, path, PLASTIC, GENERIC, ALU):
+    """loose item on the floor: centred in x/y, resting on z = 0"""
+    G = read_textured(path); t = conv(G['tris']); p = t.reshape(-1, 3)
+    t = t - [(p[:, 0].min() + p[:, 0].max()) / 2, (p[:, 1].min() + p[:, 1].max()) / 2, p[:, 2].min()]
+    c = lin2s(G['col']); return (name, t, c, mats_of(c, G['metal'], PLASTIC, GENERIC, ALU), 0.00002, 35)
+
+
+def build_mob(PLASTIC, GENERIC, ALU):
+    """Gento Luna / Skye: PICO kit for the teleoperation box, and the accessories shipped with the robot"""
+    S = '/home/claude/dl/ls/'
+    parts = case_parts(S + 'PICO-4-Ultra-Trackers-in-Open-Case.glb', ('tk_pcase', 'tk_pclid', 'tk_pico'), PLASTIC, GENERIC, ALU)
+    for name, f in (('inc_pad', 'GameSir-Wireless-Gamepad'), ('inc_dock', 'GameSir-Charging-Dock'), ('inc_485', 'Shengwei-USB-A-Serial-Debug-Adapter'),
+                    ('inc_harness', 'Debug-Breakout-Harness'), ('inc_charger', '../ch/Portable-Charger-Assembly'), ('inc_mains', '../ch/Detachable-Mains-Cord'), ('inc_switch', 'UGREEN-9-Port-2p5GbE-Switch'),
+                    ('opt_dock', '../cs/Mobile-Base-Home-Dock'), ('opt_bay', '../cs/Battery-Charging-Station')):   # optional: auto-docking charger, battery charging station
+        parts.append(floor_part(name, S + f + '.glb', PLASTIC, GENERIC, ALU))
+    return parts
+
 def build(srgb, PAINT, PLASTIC, ALU, GENERIC):
     parts = []
     BLACK_P = srgb('#151517'); WHITE = srgb('#f2f2f0')
@@ -152,20 +191,7 @@ def build(srgb, PAINT, PLASTIC, ALU, GENERIC):
     brand = np.stack([-brand[..., 1] + L * 0.1, brand[..., 0] + 0.13, brand[..., 2] + 0.0053], -1)
     add('tk_lid', [(np.concatenate(lid), BLACK_P, PAINT), (np.concatenate([txt, brand]), WHITE, PAINT)])
     # Meta Quest 3 kit in its clamshell case and the three retail packs, from the supplied meshes (glTF y-up -> z-up)
-    def conv(t): return t[..., [0, 2, 1]] * [1, -1, 1]
-    def lin2s(c): return np.clip(c, 0, 1) ** (1 / 2.2)
-    Q = read_textured(SRC + 'Quest-3-Open-Clamshell-Kit.glb', skip_hinge=True)
-    def qsel(names, hinge_local=False):
-        k = np.isin(Q['node'], [Q['names'].index(n) for n in names]); t = Q['tris'][k]
-        if hinge_local: t = t - [0.119, 0.056, 0]          # lid geometry relative to the hinge pivot, lid flat open towards +x
-        return conv(t), lin2s(Q['col'][k]), Q['metal'][k]
-    shell = ['Protective shell', 'Protective shell zip', 'Hinge webbing', 'Insert', 'Carry handle']
-    lidn = ['Lid inner lining', 'Lid inner lining zip', 'Lid pocket', 'Pocket zip']
-    quest = [n for n in Q['names'] if n and n not in shell + lidn and not n.startswith('Lid hinge')]
-    for name, sel, hl in (('tk_case', shell, False), ('tk_clid', lidn, True), ('tk_quest', quest, False)):
-        t, c, m = qsel(sel, hl)
-        white = c.mean(1) > 0.6
-        parts.append((name, t, c, np.where(white, PLASTIC, GENERIC), 0.00002, 35))
+    parts += case_parts('/home/claude/dl/q3/Quest3-and-Touch-Plus-in-Case.glb', ('tk_case', 'tk_clid', 'tk_quest'), PLASTIC, GENERIC, ALU)
     # retail packs: photographed front as a texture, plain sides; local origin = centre of the pack on the floor
     for name, f, tex in (('tk_hub', 'UGREEN-USB-C-Gigabit-Adapter-Box', 'tk_ugreen'), ('tk_cable', 'SAMZHE-Cable-Pouch', 'tk_samzhe'),
                          ('tk_usb', 'Kingston-DataTraveler-Exodia-Blister', 'tk_kingston')):

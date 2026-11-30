@@ -776,5 +776,9 @@ if __name__ == '__main__':
     for w in what:
         if w == 'common': build_common()
         elif w == 'ee': build_ee()
+        elif w == 'pacc':  # Marvin Pro: accessories shipped with the robot (the e-stop box is reused from the common pack)
+            import kit as _kit; pack([_kit.floor_part('inc_power', '/home/claude/dl/ph/Marvin-Power-Harness.glb', PLASTIC, GENERIC, ALU)], OUT + 'pacc')
+        elif w == 'mob':   # Luna / Skye: PICO teleop kit + accessories shipped with the robot
+            import kit as _kit; pack(_kit.build_mob(PLASTIC, GENERIC, ALU), OUT + 'mob')
         elif w == 'bodies': build_bodies()
         elif w.startswith('arm:'): build_arm(w[4:])

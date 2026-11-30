@@ -42,13 +42,20 @@ function staticText(){
 let viewer=null,thumbs={};
 const sides=k=>k==='gripper'?{L:!off(k),R:!off(k)}:({L:V(k)==='仅左臂'||V(k)==='左右双臂',R:V(k)==='仅右臂'||V(k)==='左右双臂'});
 function state3d(){const s=sides('sensor'),m=V('sensorModel').includes('KWR')?'kwr':'lb63',c=color();
- return {tint:c.hex,tintMetal:c.metal,tintRough:c.rough,show:isM()?{frame:!off('frame'),base:!off('base'),ctrl:!off('controller'),psu:!off('power'),kit:step>=3}:{},ft:{L:s.L?m:null,R:s.R?m:null},cam:off('camera')?null:V('camera')==='D405GA'?'d405':'shw5g',gmsl:!isM()||V('camera')!=='SHW5G'||off('gmsl')?null:V('gmsl')==='GMSL2 内走线'?'int':'ext',teleop:prod().id==='pro'&&!off('teleop'),teleopGhost:prod().id==='pro'&&step>=3,coil:isM()&&off('camera')&&!off('coil'),coilGhost:isM()&&off('camera')&&step>=3,grip:sides('gripper')}}
+ return {tint:c.hex,tintMetal:c.metal,tintRough:c.rough,show:isM()?{frame:!off('frame'),base:!off('base'),ctrl:!off('controller'),psu:!off('power'),kit:step>=3}:{},ft:{L:s.L?m:null,R:s.R?m:null},cam:off('camera')?null:V('camera')==='D405GA'?'d405':'shw5g',gmsl:!isM()||V('camera')!=='SHW5G'||off('gmsl')?null:V('gmsl')==='GMSL2 内走线'?'int':'ext',teleop:!isM()&&!off('teleop'),teleopGhost:!isM()&&step>=3,incl:!isM()&&step>=3,dock:!isM()&&!off('dock'),bay:isM()||off('bay')?0:V('bay')==='选配 2 个'?2:1,optGhost:!isM()&&step>=3,thor:/Thor/.test(V('compute')),coil:isM()&&off('camera')&&!off('coil'),coilGhost:isM()&&off('camera')&&step>=3,grip:sides('gripper')}}
 let armReq=null;
 let prodReq=null;
+function extraThumbs(){if(!viewer||isM())return;const p=prod().id,k='tk_'+p,ki='inc_'+p+(/Thor/.test(V('compute'))?'_t':'');
+ viewer.texReady().then(()=>{if(prod().id!==p)return;let ch=false;
+  if(!thumbs[k]){thumbs[k]=viewer.thumb('kit',264,208,-1.1,0.75);ch=true}
+  if(p!=='pro')for(const n of ['opt_dock','opt_bay'])if(!thumbs[n]){thumbs[n]=viewer.thumb([n],264,208,-0.7,0.4);ch=true}
+  if(!thumbs[ki]){thumbs[ki]=viewer.thumb('incl',264,208,-0.5,0.85);ch=true}
+  if(ch&&step===3)view()})}
 async function sync3d(){
  if(!viewer)return;viewer.set(state3d());
  const p=prod().id;if(prodReq!==p){prodReq=p;document.getElementById('loading').hidden=false;await viewer.setProduct(p);document.getElementById('loading').hidden=true;if(step===0)viewer.focus('all')}
  const id=model().id;if(armReq!==id){armReq=id;document.getElementById('loading').hidden=false;await viewer.setArm(id);if(armReq===id){document.getElementById('loading').hidden=true;if(step===0)viewer.focus('arms')}}
+ extraThumbs();
 }
 const CHIPS_M=[['全景','all'],['左臂','armL'],['右臂','armR'],['末端','ee'],['支撑架','frame'],['底座','base'],['控制器','ctrl'],['电源','psu']],CHIPS_P=[['全景','all'],['左臂','armL'],['右臂','armR'],['末端','ee'],['机身','body']];
 let CHIPS=CHIPS_M;
@@ -65,14 +72,19 @@ createViewer(document.getElementById('v3d')).then(async v=>{
  chipsHTML();
  const T=(k,n,y,p)=>thumbs[k]=v.thumb(n,264,208,y,p);
  T('frame',['frame'],-0.6,0.35);T('base',['base'],-0.6,0.28);T('ft_lb63',['ft_lb63'],-0.6,0.6);T('ft_kwr',['ft_kwr'],-0.6,0.6);
- T('cam_shw5g',['cam_shw5g'],-1.1,0.5);T('cam_d405',['cam_d405'],-1.1,0.5);T('grip',['grip'],-1.0,0.4);T('psu',['psu'],-0.5,0.55);T('coil',['coil'],-0.6,0.9);T('tk',['tk_box','tk_lid'],-0.7,0.55);
+ T('cam_shw5g',['cam_shw5g'],-1.1,0.5);T('cam_d405',['cam_d405'],-1.1,0.5);T('grip',['grip'],-1.0,0.4);T('psu',['psu'],-0.5,0.55);T('coil',['coil'],-0.6,0.9);
  if(step===2||step===3)view();
 }).catch(e=>{console.warn(e);document.getElementById('loading').remove();document.getElementById('v3d').outerHTML='<img class="fallback" src="marvin.webp" alt="'+t('Marvin 双臂产品参考图')+'">';document.getElementById('chips').remove();const h=document.getElementById('hint');h.dataset.i18n='当前浏览器不支持 WebGL2，无法显示 3D 预览，图为系列参考图。';h.textContent=t(h.dataset.i18n)});
 
 
 // ---------- UI pieces ----------
-const QTY={'选配 1 套':'1 套','选配 1 件':'1 件','选配 1 个':'1 个','选配 1 对':'1 对'};
+const QTY={'选配 1 套':'1 套','选配 1 件':'1 件','选配 1 个':'1 个','选配 2 个':'2 个','选配 1 对':'1 对'};
 const seg=(k0,labels,recJ)=>{const k=k0.split(':')[0],std=k0!==k;return '<div class="seg">'+C.dims[D[k]].values.map((v,j)=>std&&j===0?'':'<button data-k="'+k+'" data-j="'+j+'" aria-pressed="'+(V(k)===v)+'">'+esc(t(labels?labels[j]:QTY[v]||v))+(recJ===j?rec():'')+'</button>').join('')+'</div>'};
+function kvTable(rows){return '<table class="cmp"><tbody>'+rows.map(r=>'<tr><td>'+t(r[0])+'</td><td>'+t(r[1])+'</td></tr>').join('')+'</tbody></table>'}
+function inclList(){const tp=!off('teleop'),th_=/Thor/.test(V('compute'));
+ if(prod().id==='pro')return [t('交流电源线 × 1'),t('急停按钮盒 × 1')];
+ return [t('GameSir 无线手柄 × 1（含充电座）'),t('485 USB-A 串口调试器 × 1'),t('调试分线束 × 1'),t('100–240 V 便携充电机 × 1（含可拆卸电源线）'),
+  th_?t('工业级网线 × 2 包（Thor 计算平台）'):t('工业级网线 × 1 包'),...(th_?[t('绿联 9 口 2.5GbE 以太网交换机 × 1（Thor 计算平台）')]:[]),...(tp?[t('遥操作套件内另含工业级网线 × 1')]:[])]}
 function card(k,title,note,thumb,focus,extra=''){
  const sel=k&&(k==='compute'||k.includes(':')||!off(k));
  const pic=thumb?'<div class="pic"><img src="'+thumb.src+'" alt="">'+(thumb.cap?'<em>'+t(thumb.cap)+'</em>':'')+'</div>':'';
@@ -98,7 +110,7 @@ function rows(){
   ['腕部相机套件',off('camera')?t('不选配'):tf('{0}（左右臂各 1 套）',V('camera'))],...(V('camera')==='SHW5G'&&isM()?[['相机接入提示',t('需自备 GMSL2 解串板读取视频流（Marvin 双臂不含 Orin 与解串板）')]]:[]),...(V('camera')==='D405GA'&&!off('gmsl')?[['相机线提示',t('D405GA 不使用 GMSL2 相机线，线缆方案待销售确认')]]:[]),
   ['末端六维力传感器',sensorOn()?V('sensorModel')+' · '+t(V('sensor'))+tf('（{0} 个）',n):t('不选配')],
   ['KernelMind Omni-Gripper',off('gripper')?t('不选配'):t('左右双臂各 1 个（共 2 个）')],...(off('gripper')?[]:[['8Pin 接口方向',t('默认按当前方向出厂（可调整为双臂 8Pin 均朝上）')]]),
-  ...(isM()?[]:[['头部相机',t(C.headCams[prod().id].summary)],['计算平台',V('compute')+t('（集成于机身）')],...(prod().id!=='pro'?['thorax','dock'].map(k=>[C.dims[D[k]].label,off(k)?t('不选配'):t('1 个')]):[['VR 遥操作套件',off('teleop')?t('不选配'):t('KernelMind Apex 遥操作套件 × 1（含 Meta Quest 3）')]])]),
+  ...(isM()?[]:[['头部相机',t(C.headCams[prod().id].summary)],['计算平台',V('compute')+t('（集成于机身）')],...(prod().id!=='pro'?['thorax','dock','bay'].map(k=>[C.dims[D[k]].label,off(k)?t('不选配'):t(V(k)==='选配 2 个'?'2 个':'1 个')]):[]),['VR 遥操作套件',off('teleop')?t('不选配'):prod().id==='pro'?t('KernelMind Apex 遥操作套件 × 1（含 Meta Quest 3）'):t('KernelMind Apex 遥操作套件 × 1（含 PICO 4 Ultra 与体感追踪器）')],['标配附件',inclList().join('；')]]),
   ...(isM()?['controller','power','frame','base']:[]).map(k=>[C.dims[D[k]].label,(lang==='en'?({'选配 1 套':'1 set','选配 1 件':'1 unit'}[V(k)]||t(V(k))):V(k))+(k==='controller'&&!off(k)?t('（预装控制 SDK 固件，含以太网线）'):'')]),
   ...(off('base')||!isM()?[]:[['海外交付提示',t('移动底座体积大、重量重，中国大陆以外交付运费可能大幅增加；可考虑含底座及一体化控制箱的 Marvin Pro')]]),
   ...missing().map(k=>['未选配提示',t(C.dims[D[k]].label)+colon()+t(C.missing[k][2])]),
@@ -139,8 +151,11 @@ function view(){
  if(step===3&&!isM()){const P=prod(),ci=C.dims[D.compute].values.indexOf(V('compute'));
   h+='<p class="note8">'+t(C.notes[P.id+'Integrated'])+'</p>';
   h+=card('compute',t('计算平台'),C.notes.compute[P.id],null,null,'<table class="cmp"><thead><tr><th>'+t('规格')+'</th>'+C.compute.cols.map((x,i)=>'<th'+(i===ci?' class="on"':'')+'>'+x+'</th>').join('')+'</tr></thead><tbody>'+C.compute.rows.map(r=>'<tr><td>'+t(r[0])+'</td><td'+(ci===0?' class="on"':'')+'>'+t(r[1])+'</td><td'+(ci===1?' class="on"':'')+'>'+t(r[2])+'</td></tr>').join('')+'</tbody></table><p class="fine">'+t(C.compute.foot)+' '+t('资料：')+C.compute.docs.map(d=>'<a href="'+d[1]+'" target="_blank" rel="noopener">'+d[0]+'</a>').join(' · ')+'</p>');
-  if(P.id==='pro')h+=card('teleop',t('VR 遥操作套件')+' <span class="rec">KernelMind Apex</span>',C.notes.teleop,th('tk','3D 模型'),'teleop','<p class="fine">'+t('在 3D 视图中将鼠标移到套件上可打开盒盖，点击可取出套件内容。')+'</p>');
-  if(P.id!=='pro'){h+=card('thorax',t('胸部 RGB-D 相机'),P.id==='skye'?C.notes.skyeThorax:C.notes.thorax,null,null);h+=card('dock',t('自动充电桩'),C.notes.dock,null,null);}
+  {h+=card(null,t('标配附件（与机器人一同交付）'),P.id==='pro'?C.notes.inclPro:C.notes.incl,th('inc_'+P.id+(/Thor/.test(V('compute'))?'_t':''),'3D 模型'),'incl','<ul class="incl">'+inclList().map(x=>'<li>'+x+'</li>').join('')+'</ul>');}
+  h+=card('teleop',t('VR 遥操作套件')+' <span class="rec">KernelMind Apex</span>',P.id==='pro'?C.notes.teleop:C.notes.teleopMob,th('tk_'+P.id,'3D 模型'),'teleop','<p class="fine">'+t('在 3D 视图中将鼠标移到套件上可打开盒盖，点击可取出套件内容。')+'</p>');
+  if(P.id!=='pro'){h+=card('thorax',t('胸部 RGB-D 相机'),P.id==='skye'?C.notes.skyeThorax:C.notes.thorax,null,null);h+=card('dock',t('智能移动充电桩'),C.notes.dock,th('opt_dock','3D 模型'),'dock',off('dock')?'':kvTable(C.dockSpecs));
+   h+=card('bay',t('独立电池充电仓'),C.notes.bay,th('opt_bay','3D 模型'),'bay',off('bay')?'':'<p class="fine"><b>'+t('输入特性')+'</b></p>'+kvTable(C.baySpecs.in)+'<p class="fine"><b>'+t('输出特性')+'</b></p>'+kvTable(C.baySpecs.out));
+  }
  }
  if(step===3&&isM()){
   h+='<p class="quiet">'+t('选中的配件会实时出现在 3D 视图中，未选配件以浅色轮廓显示。')+'</p>';
@@ -158,10 +173,11 @@ function view(){
 function summaryView(){document.getElementById('summary').innerHTML=rows().filter(([k])=>k!=='配置单号'&&k!=='配置编号').map(([k,v])=>'<div class="line"><span>'+t(k)+'</span><b>'+esc(v)+'</b></div>').join('')}
 function valid(){if(locked()){step=2;view();document.getElementById('ack').focus();return false}return [...document.querySelectorAll('input[data-c]')].every(x=>x.reportValidity())}
 function setLang(l){if(l===lang)return;lang=l;try{localStorage.setItem('gento-lang',l)}catch(e){}staticText();chipsHTML();if(viewer)viewer.setHoverInfo(hoverInfo());view()}
-const FOCUS_OF={teleop:'teleop',coil:'coil',gmsl:'cable',camera:'ee',sensor:'ee',sensorModel:'ee',gripper:'ee',controller:'ctrl',power:'psu',frame:'frame',base:'base'};
+const FOCUS_OF={teleop:'teleop',dock:'dock',bay:'bay',compute:'incl',coil:'coil',gmsl:'cable',camera:'ee',sensor:'ee',sensorModel:'ee',gripper:'ee',controller:'ctrl',power:'psu',frame:'frame',base:'base'};
 document.addEventListener('click',e=>{
  const lb=e.target.closest('[data-lang]');if(lb){setLang(lb.dataset.lang);return}
  const hb=e.target.closest('[data-help]');if(hb){const x=document.getElementById('tip-'+hb.dataset.help);x.hidden=!x.hidden;hb.setAttribute('aria-expanded',!x.hidden);return}
+ if(e.target.closest('#home')){e.preventDefault();picked=false;view();scrollTo(0,0);return}
  const b=e.target.closest('button');if(!b||b.disabled)return;
  if(b.dataset.chip!==undefined){chipOn=+b.dataset.chip;viewer&&viewer.focus(CHIPS[chipOn][1]);document.querySelectorAll('[data-chip]').forEach(x=>x.classList.toggle('on',x===b));return}
  if(b.dataset.focus){if(viewer){viewer.focus(b.dataset.focus);const v=document.getElementById('view'),r=v.getBoundingClientRect(),hd=(document.querySelector('header')||{}).offsetHeight||0;if(r.top<hd||r.bottom>innerHeight)scrollTo({top:scrollY+r.top-hd-8,behavior:'smooth'})}return}
