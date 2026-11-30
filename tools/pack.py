@@ -50,28 +50,78 @@ def cluster(tris, cols, cell):
     f = f[np.sort(ui)]
     return pos, col, f
 
+def fill_small_holes(pos, f, max_len=16, max_perim=0.02):
+    """close small holes/cracks in CAD meshes (they show as grey specks): fan-fill boundary loops"""
+    e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
+    key = np.minimum(e[:, 0], e[:, 1]) * (len(pos) + 1) + np.maximum(e[:, 0], e[:, 1])
+    u, inv, cnt = np.unique(key, return_inverse=True, return_counts=True)
+    b = e[cnt[inv] == 1]                       # directed boundary edges (w -> u)
+    nxt = {}
+    for w, x in b: nxt.setdefault(int(x), []).append(int(w))   # reversed edge u -> w
+    used = set(); new = []
+    for start in list(nxt):
+        if start in used or len(nxt[start]) != 1: continue
+        loop = [start]; cur = start; ok = False
+        while len(loop) <= max_len:
+            n_ = nxt.get(cur)
+            if not n_ or len(n_) != 1: break
+            cur = n_[0]
+            if cur == start: ok = True; break
+            if cur in loop: break
+            loop.append(cur)
+        if not ok or len(loop) < 3: continue
+        L = pos[loop]; per = np.linalg.norm(L - np.roll(L, -1, 0), axis=1).sum()
+        if per > max_perim: continue
+        used.update(loop)
+        for k in range(1, len(loop) - 1): new.append([loop[0], loop[k], loop[k + 1]])
+    return (np.concatenate([f, np.array(new, f.dtype)]) if new else f), len(new)
+
 def normals_crease(pos, col, f, crease_deg=40):
     fn = np.cross(pos[f[:, 1]] - pos[f[:, 0]], pos[f[:, 2]] - pos[f[:, 0]])
-    area = np.linalg.norm(fn, axis=1); fnu = fn / (area[:, None] + 1e-20)
+    area = np.linalg.norm(fn, axis=1)
+    f, fn, area = f[area > 1e-13], fn[area > 1e-13], area[area > 1e-13]      # drop degenerate faces (no usable normal)
+    fnu = fn / (area[:, None] + 1e-20)
     nv = len(pos); cosT = math.cos(math.radians(crease_deg))
-    # accumulate smooth normals per vertex
-    acc = np.zeros((nv, 3))
-    # angle-weighted vertex normals (robust against long sliver triangles in CAD exports)
+    corner_v = f.reshape(-1); corner_f = np.repeat(np.arange(len(f)), 3)
+    # corner angles (angle weighting is robust to sliver triangles)
+    ang = np.empty((len(f), 3))
     for i in range(3):
         e1 = pos[f[:, (i + 1) % 3]] - pos[f[:, i]]; e2 = pos[f[:, (i + 2) % 3]] - pos[f[:, i]]
-        cosang = np.sum(e1 * e2, 1) / (np.linalg.norm(e1, axis=1) * np.linalg.norm(e2, axis=1) + 1e-20)
-        np.add.at(acc, f[:, i], fnu * np.arccos(np.clip(cosang, -1, 1))[:, None])
-    vn = acc / (np.linalg.norm(acc, axis=1, keepdims=True) + 1e-20)
-    # corners where face normal deviates from vertex normal beyond crease -> split (use face normal)
-    P = []; N = []; C = []
-    corner_v = f.reshape(-1); corner_f = np.repeat(np.arange(len(f)), 3)
-    smooth = np.sum(vn[corner_v] * fnu[corner_f], 1) > cosT
-    # build unique (vertex, smooth) or (vertex, face) keys
-    key = np.where(smooth, corner_v, nv + corner_f * 3 + np.tile([0, 1, 2], len(f)))
-    uk, inv = np.unique(key, return_inverse=True)
-    first = np.zeros(len(uk), int); first[inv[::-1]] = np.arange(len(inv))[::-1]
-    nrm = np.where(smooth[first][:, None], vn[corner_v[first]], fnu[corner_f[first]])
-    return pos[corner_v[first]], col[corner_v[first]], nrm, inv.reshape(-1, 3)
+        ang[:, i] = np.arccos(np.clip(np.sum(e1 * e2, 1) / (np.linalg.norm(e1, axis=1) * np.linalg.norm(e2, axis=1) + 1e-20), -1, 1))
+    cang = ang.reshape(-1)
+    # 1) smoothing groups: each corner averages the faces around its vertex that lie within the crease angle of its own face
+    order = np.argsort(corner_v, kind='stable'); cv = corner_v[order]
+    starts = np.r_[0, np.flatnonzero(np.diff(cv)) + 1]; sizes = np.diff(np.r_[starts, len(cv)])
+    gi = np.repeat(np.arange(len(starts)), sizes)                       # group of each sorted corner
+    rep = sizes[gi]                                                      # pairs: each corner x every corner of its group
+    I = np.repeat(np.arange(len(cv)), rep)
+    J = starts[np.repeat(gi, rep)] + (np.arange(rep.sum()) - np.repeat(np.cumsum(rep) - rep, rep))
+    fi, fj = corner_f[order[I]], corner_f[order[J]]
+    ok = np.einsum('ij,ij->i', fnu[fi], fnu[fj]) > cosT
+    cn = np.zeros((len(cv), 3)); np.add.at(cn, I[ok], fnu[fj[ok]] * cang[order[J[ok]]][:, None])
+    cnorm = np.zeros((len(corner_v), 3)); cnorm[order] = cn
+    cnorm /= np.linalg.norm(cnorm, axis=1, keepdims=True) + 1e-20
+    # 2) refine on the true surface: CAD fans of long sliver triangles make vertex-based normals streaky, so
+    #    sample the faces densely and average the samples within ~2.5 mm that belong to the same smoothing group
+    from scipy.spatial import cKDTree
+    from ao import uniform_samples
+    S, SN = uniform_samples(pos[f], 0.0008, seed=3)
+    S = np.concatenate([S, pos[f].mean(1)]); SN = np.concatenate([SN, fnu])
+    tr = cKDTree(S)
+    # unique (vertex, group normal) pairs first, so each is refined once
+    q = np.round(cnorm * 40).astype(np.int64)
+    key = corner_v.astype(np.int64) * 1_000_000 + (q[:, 0] + 64) * 10_000 + (q[:, 1] + 64) * 100 + (q[:, 2] + 64)
+    uk, first, inv = np.unique(key, return_index=True, return_inverse=True)
+    up, un = pos[corner_v[first]], cnorm[first]
+    ref = np.zeros_like(un)
+    for a0 in range(0, len(up), 50000):
+        d, nb = tr.query(up[a0:a0 + 50000], k=40, distance_upper_bound=0.0025)
+        okn = np.isfinite(d); nb = np.where(okn, nb, 0)
+        same = okn & (np.einsum('ijk,ik->ij', SN[nb], un[a0:a0 + 50000]) > cosT)
+        ref[a0:a0 + 50000] = (SN[nb] * same[:, :, None]).sum(1)
+    l2 = np.linalg.norm(ref, axis=1, keepdims=True)
+    nrm = np.where(l2 > 1e-9, ref / (l2 + 1e-20), un)
+    return up, col[corner_v[first]], nrm, inv.reshape(-1, 3)
 
 # ---------- scene ----------
 def build(qL, qR, out):

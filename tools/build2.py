@@ -1,6 +1,6 @@
 import sys, json, math, glob, numpy as np, xml.etree.ElementTree as ET
 sys.path.insert(0, '/home/claude'); sys.path.insert(0, '/home/claude/lib')
-from pack import stl, rpy, T, rotz, apply, cluster, normals_crease
+from pack import stl, rpy, T, rotz, apply, cluster, normals_crease, fill_small_holes
 from glb import read_glb, read_glb_scene
 from meshops import taubin, split_plane, weld, text_quads, rect_tris
 import gzip
@@ -22,10 +22,18 @@ def srgb(h):
 # ---------------- packing ----------------
 def pack(parts, out, extra=None):
     blobs = []; meta = []; off = 0
-    for name, tris, cols, mats, cell, crease in parts:
+    for part in parts:
+        name, tris, cols, mats, cell, crease = part[:6]; aopt = part[6] if len(part) > 6 else None
         cm = np.concatenate([cols, mats[:, None] / 7.0], 1)  # keep mat id through clustering
         pos, col, f = cluster(tris, cm, cell)
+        f, nfill = fill_small_holes(pos, f)
         P, C, N, F = normals_crease(pos, col, f, crease)
+        if aopt is not None:   # bake ambient occlusion into the vertex colour (shell: colour channel = AO factor)
+            from ao import bake
+            occl = bake(P, N, aopt.get('tris', tris), **{k: v for k, v in aopt.items() if k != 'tris'})
+            shell = np.round(C[:, 3] * 7) == SHELL
+            C = C.copy(); C[shell, :3] = occl[shell, None]; C[~shell, :3] *= (occl[~shell] ** (1 / 2.2))[:, None]
+            print(f'  {name}: AO mean {occl.mean():.3f} min {occl.min():.2f}')
         lo, hi = P.min(0), P.max(0); ext = np.maximum(hi - lo, 1e-9)
         qp = np.round((P - lo) / ext * 65535).astype(np.uint16).view(np.uint8).reshape(-1, 6)
         qn = np.round(np.clip(N, -1, 1) * 127).astype(np.int8).view(np.uint8).reshape(-1, 3)
@@ -39,7 +47,7 @@ def pack(parts, out, extra=None):
         meta.append(dict(name=name, vcount=len(P), icount=int(F.size), voff=off, ioff=off + len(vb), idx32=idx32,
                          lo=[round(float(x), 6) for x in lo], ext=[round(float(x), 6) for x in ext]))
         blobs += [vb, ib]; off += len(vb) + len(ib)
-        print(f'  {name}: {len(tris)} -> {len(F)} tris, {round((len(vb) + len(ib)) / 1024)} KB')
+        print(f'  {name}: {len(tris)} -> {len(F)} tris (+{nfill} hole fills), {round((len(vb) + len(ib)) / 1024)} KB')
     open(out + '.bin', 'wb').write(gzip.compress(b''.join(blobs), 9))
     m = dict(stride=16, parts=meta); m.update(extra or {})
     json.dump(m, open(out + '.json', 'w'))
@@ -96,29 +104,60 @@ def link_mesh(a, side, i):
         t = split_plane(t, 1, lim)
     extra = None
     if i == 5 and a['fam'] == 'lite':
-        # 'ROBOT ARM' badge: black raised oval with white lettering
-        z0, z1, rr = -0.0352, -0.0002, 0.0064
-        def in_stad(p):
-            zc = np.clip(p[..., 2], z0, z1); return np.hypot(p[..., 0], p[..., 2] - zc) < rr
-        badge = np.zeros(len(t), bool); txt = []
+        # 'ROBOT ARM' badge: black pill plate laid on the shell (following its surface), light lettering on top
+        from route import raycast
+        z0, z1, rr = -0.0300, -0.0001, 0.0051
+        txt = []
         for sg in (1, -1):
-            el = np.max(np.stack([np.linalg.norm(t[:, k] - t[:, (k + 1) % 3], axis=1) for k in range(3)], 1), 1)
-            m = in_stad(t).all(1) & (sg * t[:, :, 1].min(1) > 0.0455) & (el < 0.0045)
-            if m.sum() > 50:
-                badge |= m; ytop = np.percentile(sg * t[m][:, :, 1], 95)
-                rects = text_quads('ROBOT ARM', 0.027, 0.0048)
-                txt.append(rect_tris(rects, np.array([0, sg * ytop, (z0 + z1) / 2]), np.array([0, 0, 1.0]), np.array([sg * 1.0, 0, 0]), np.array([0, sg * 1.0, 0]), 0.00025))
-        extra = (badge, np.concatenate(txt) if txt else None)
+            cen = t.mean(1)
+            near = t[(np.abs(cen[:, 0]) < 0.012) & (cen[:, 2] > z0 - 0.01) & (cen[:, 2] < z1 + 0.01) & (sg * cen[:, 1] > 0.03)]
+            if len(near) < 20: continue
+            def lift(x, z, off):
+                h, _ = raycast(near, np.array([x, sg * 0.09, z]), np.array([0, -sg, 0.0]))
+                return None if h is None else h + np.array([0, sg * off, 0])
+            # stadium: boundary loop + rings shrinking onto the centre segment
+            NB, K = 120, 8
+            bnd = []
+            for j in range(NB):
+                th = 2 * np.pi * j / NB; x = rr * np.cos(th); zc = z1 if np.sin(th) >= 0 else z0
+                bnd.append((x, zc + rr * np.sin(th)))
+            bnd = np.array(bnd); ctr = np.stack([np.zeros(NB), np.clip(bnd[:, 1], z0, z1)], 1)
+            grid = [[lift(*(ctr[j] + (bnd[j] - ctr[j]) * k / K), 0.0006) for j in range(NB)] for k in range(K + 1)]
+            skirt = [lift(*(ctr[j] + (bnd[j] - ctr[j]) * (rr + 0.0004) / rr), 0.0) for j in range(NB)]
+            plate = []
+            for k in range(K):
+                for j in range(NB):
+                    jn = (j + 1) % NB; A, B_, C_, D_ = grid[k][j], grid[k][jn], grid[k + 1][jn], grid[k + 1][j]
+                    if any(x is None for x in (A, B_, C_, D_)): continue
+                    plate += [[A, C_, B_], [A, D_, C_]] if sg > 0 else [[A, B_, C_], [A, C_, D_]]
+            for j in range(NB):
+                jn = (j + 1) % NB; A, B_, C_, D_ = grid[K][j], grid[K][jn], skirt[jn], skirt[j]
+                if any(x is None for x in (A, B_, C_, D_)): continue
+                plate += [[A, B_, C_], [A, C_, D_]] if sg > 0 else [[A, C_, B_], [A, D_, C_]]
+            plate = np.array(plate)
+            # lettering: each glyph rectangle lifted onto the plate
+            rects = text_quads('ROBOT ARM', 0.0255, 0.0046)
+            U = np.array([0, 0, 1.0]); V = np.array([sg * 1.0, 0, 0]); zc = (z0 + z1) / 2
+            letters = []
+            for u0, u1, v0, v1 in rects:
+                P = []
+                for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1)):
+                    x_, z_ = v, zc + sg * u
+                    h = lift(x_, z_, 0.0009)
+                    P.append(h if h is not None else np.array([x_, sg * 0.05, z_]))
+                letters += [[P[0], P[1], P[2]], [P[0], P[2], P[3]]]
+            txt.append((plate, np.array(letters)))
+        extra = txt
     c = t.mean(1); mat = np.full(len(t), SHELL)
-    if i == 0: mat[:] = ALU
+    if i == 0 and a['fam'] == 'm6': mat[:] = ALU   # Lite base is painted in the shell colour (see product renders)
     if i == 7: mat[c[:, 1] < lim] = ALU
     col = np.ones((len(t), 3))
     col[mat == ALU] = srgb('#cdd0d3')
-    if extra is not None:
-        badge, txt = extra
-        mat[badge] = BLACK; col[badge] = srgb('#141517')
-        if txt is not None:
-            t = np.concatenate([t, txt]); mat = np.concatenate([mat, np.full(len(txt), GENERIC)]); col = np.concatenate([col, np.tile(srgb('#eef0f1'), (len(txt), 1))])
+    if extra:
+        for plate, letters in extra:
+            t = np.concatenate([t, plate, letters])
+            mat = np.concatenate([mat, np.full(len(plate), PLASTIC), np.full(len(letters), GENERIC)])
+            col = np.concatenate([col, np.tile(srgb('#17181a'), (len(plate), 1)), np.tile(srgb('#dcdfe1'), (len(letters), 1))])
     return t, mat, col
 
 def pose_for(a, side):
@@ -225,7 +264,7 @@ def build_arm(aid):
         for i in range(8):
             t, m, c = link_mesh(a, side, i)
             tris.append(apply(Wb @ M[i], t)); mats.append(m); cols.append(c)
-        parts.append(('arm' + side, np.concatenate(tris), np.concatenate(cols), np.concatenate(mats), 0.00002, 32))
+        parts.append(('arm' + side, np.concatenate(tris), np.concatenate(cols), np.concatenate(mats), 0.00002, 32, {}))
         extra['tcp' + side] = [round(float(x), 6) for x in (Wb @ tcp).T.reshape(-1)]  # column-major
         # ---- cable routing data (GMSL2 external route relaxed around the real meshes; flange ports) ----
         extra['route' + side] = arm_route(a, side, M, Wb, np.concatenate(tris))

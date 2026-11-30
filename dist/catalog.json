@@ -47,34 +47,30 @@
  "colors": [
   {
    "name": "天机白",
-   "hex": "#eeede9",
+   "hex": "#ecebe7",
    "metal": 0.0,
-   "rough": 0.3,
+   "rough": 0.36,
    "swatch": "#f4f3ef"
-  },
-  {
-   "name": "安川黑",
-   "hex": "#2c2d2f",
-   "metal": 0.0,
-   "rough": 0.3,
-   "swatch": "#2c2d2f"
-  },
-  {
-   "name": "银灰",
-   "hex": "#aeb2b6",
-   "metal": 0.35,
-   "rough": 0.34,
-   "swatch": "#b3b7bb"
   },
   {
    "name": "燕麦色",
    "hex": "#dacfbb",
    "metal": 0.0,
-   "rough": 0.32,
+   "rough": 0.36,
    "swatch": "#dacfbb"
   }
  ],
  "dims": [
+  {
+   "key": "product",
+   "label": "产品",
+   "values": [
+    "Marvin 双臂",
+    "Marvin Pro",
+    "Gento Luna",
+    "Gento Skye"
+   ]
+  },
   {
    "key": "model",
    "label": "机械臂型号（双臂同型号）",
@@ -92,8 +88,6 @@
    "label": "壳体颜色",
    "values": [
     "天机白",
-    "安川黑",
-    "银灰",
     "燕麦色"
    ]
   },
@@ -129,7 +123,7 @@
    "key": "sensorModel",
    "label": "力传感器型号",
    "values": [
-    "LinkTouch LB63-200-15",
+    "LinkTouch LB63-6-200-15-1.2",
     "Kunwei KWR75B"
    ]
   },
@@ -172,6 +166,30 @@
     "不选配",
     "选配 1 件"
    ]
+  },
+  {
+   "key": "compute",
+   "label": "计算平台",
+   "values": [
+    "NVIDIA Jetson AGX Orin 64GB",
+    "NVIDIA Jetson Thor T5000"
+   ]
+  },
+  {
+   "key": "thorax",
+   "label": "胸部 RGB-D 相机",
+   "values": [
+    "不选配",
+    "选配 1 个"
+   ]
+  },
+  {
+   "key": "dock",
+   "label": "自动充电桩",
+   "values": [
+    "不选配",
+    "选配 1 个"
+   ]
   }
  ],
  "notes": {
@@ -181,14 +199,38 @@
   "base": "带立柱的移动底座，地面至手臂安装中心 1200 mm，含万向脚轮与调平脚。",
   "camera": "左右手腕各 1 套，含相机及安装支架。可选森云智能 SHW5G 广角相机（GMSL2 接口，需搭配 GMSL2 相机线），或英特尔 RealSense D405GA 近距离深度相机（不使用 GMSL2 相机线）。",
   "sensor": "安装在末端法兰与工具之间，可按左臂、右臂或双臂选配。",
-  "gripper": "KernelMind Omni-Gripper 平行夹爪，双臂系统需左右臂各配 1 个。行程 90 mm，夹持力 30 N，自重 550 g。 夹爪通过末端法兰的 8Pin 接口连接，随附 8Pin 连接线（法兰 8Pin 接口 → 夹爪侧面接口）。"
+  "gripper": "KernelMind Omni-Gripper 平行夹爪，双臂系统需左右臂各配 1 个。行程 90 mm，夹持力 30 N，自重 550 g。 夹爪通过末端法兰的 8Pin 接口连接，随附 8Pin 连接线（法兰 8Pin 接口 → 夹爪侧面接口）。",
+  "compute": {
+   "pro": "Marvin Pro 的主控计算单元，与控制器、电源一起集成在底座后方的机箱内，预装 ROS 2 与 Gento SDK。标配 AGX Orin 64GB，可升级为 Thor 以运行更大的视觉语言动作模型。",
+   "luna": "Gento Luna 的主控计算单元，安装在机身内，预装 ROS 2 与 Gento SDK。标配 AGX Orin 64GB，高性能配置为 Thor T5000。",
+   "skye": "Gento Skye 的主控计算单元（“大脑”），负责感知与模型推理，并运行遥操作后端；运动控制由内置 x86 控制器（“小脑”）完成。标配 AGX Orin 64GB，可选 Thor T5000。"
+  },
+  "thorax": "安装在胸部的 RGB-D 深度相机，用于近身工作区感知与导航辅助。",
+  "dock": "自动回充充电桩，配合导航实现自动充电；充电时间 ≤1.5 h。",
+  "proCamera": "Marvin Pro 腕部相机为标配（左右各 1 个），可选 SHW5G 或 D405GA。机身已集成 GMSL 解串，无需另配解串板。",
+  "lunaCamera": "Gento Luna 末端相机为标配（左右各 1 个），可选 SHW5G 或 D405GA。机身已集成 GMSL 解串，无需另配解串板。",
+  "proIntegrated": "Marvin Pro 已集成固定立柱底座、控制器、电源与计算单元，无需另购 Marvin 双臂的控制器模块、电源模块、支撑架或底座。",
+  "lunaIntegrated": "Gento Luna 为整机交付，已集成移动底盘、电池、控制器与计算单元。",
+  "skyeCamera": "Gento Skye 腕部相机为标配（左右各 1 个），可选 SHW5G 或 D405GA。机身已集成 GMSL 解串，无需另配解串板。",
+  "skyeIntegrated": "Gento Skye 为整机交付，已集成全向底盘、电池、升降立柱、x86 运动控制器与计算单元。",
+  "skyeThorax": "安装在胸部的 Intel RealSense D435 RGB-D 相机，用于近身工作区感知。"
  },
  "sensors": {
   "cols": [
-   "LinkTouch LB63-200-15",
+   "LinkTouch LB63-6-200-15-1.2",
    "Kunwei KWR75B"
   ],
   "rows": [
+   [
+    "品牌",
+    "LinkTouch（Blue-Dot，同一家公司）",
+    "坤维 Kunwei"
+   ],
+   [
+    "产品名称",
+    "Blue-Dot 6-Axis Force Sensor（六维力传感器）",
+    "KWR75B 六维力传感器"
+   ],
    [
     "额定力（每轴）",
     "200 N",
@@ -228,6 +270,26 @@
     "重量",
     "212 g",
     "280 g"
+   ],
+   [
+    "通讯协议",
+    "EtherCAT",
+    "—"
+   ],
+   [
+    "出线方式",
+    "中心出线",
+    "—"
+   ],
+   [
+    "接口",
+    "板端定制 4PIN + 2PIN",
+    "—"
+   ],
+   [
+    "供货",
+    "现货",
+    "暂无库存"
    ]
   ],
   "foot": "* 坤维标称分辨率为 0.03% FS，按 KWR75B 的 200 N / 8 N·m 量程换算。",
@@ -324,7 +386,7 @@
     ],
     [
      "视场角",
-     "深度 84°(H) × 58°(V)；RGB 84°(H) × 58°(V)"
+     "深度 87°(H) × 58°(V)"
     ],
     [
      "理想工作距离",
@@ -338,7 +400,7 @@
    "note": "近距离亚毫米级深度，适合抓取定位、对位装配与精细操作。",
    "link": [
     "D405 产品页",
-    "https://www.intelrealsense.com/depth-camera-d405/"
+    "https://realsenseai.com/stereo-depth-cameras/stereo-depth-camera-d405/"
    ]
   }
  },
@@ -401,5 +463,324 @@
   "海外交付提示",
   "带立柱的移动底座体积大、重量重。如交付地址在中国大陆以外，国际运费可能会大幅增加。",
   "建议考虑 Marvin Pro：其价格已包含移动底座，并将控制器模块、电源与 AI 计算单元集成在一个机箱内，海外交付更省心。"
- ]
+ ],
+ "products": [
+  {
+   "id": "marvin",
+   "name": "Marvin 双臂",
+   "title": "Marvin",
+   "sub": "双臂力控机械臂",
+   "tag": "",
+   "models": [
+    "M6S CCS-696",
+    "M6S CCS-809",
+    "M3S Long CCS-920",
+    "M6S Lite CCS-615",
+    "M6S Lite CCS-680",
+    "M6S Lite CCS-750"
+   ],
+   "points": [
+    "仅双臂，按需选配支撑架、底座、控制器与电源",
+    "可选 M6 或 M6 Lite 全部臂长（615–920 mm）",
+    "适合集成到自有机器人或工作站"
+   ],
+   "use": "适合二次集成、科研与数据采集"
+  },
+  {
+   "id": "pro",
+   "name": "Marvin Pro",
+   "title": "Marvin Pro",
+   "sub": "固定式力控人形双臂平台",
+   "tag": "",
+   "models": [
+    "M6S CCS-696",
+    "M6S CCS-809",
+    "M6S Lite CCS-615",
+    "M6S Lite CCS-680",
+    "M6S Lite CCS-750"
+   ],
+   "points": [
+    "固定刚性立柱 + 固定头部，部署简单",
+    "标配 5 摄像头：头部 1× D435 + 2× SHW5G，腕部 2× SHW5G 或 D405GA",
+    "集成 NVIDIA Jetson AGX Orin 64GB 或 Thor",
+    "控制、电源与计算集成在底座机箱内，AC 220 V 直接供电",
+    "整机约 80 kg，作业高度 0.6–1.8 m"
+   ],
+   "use": "适合工业固定工位装配、定点科研实验与力控数据采集"
+  },
+  {
+   "id": "luna",
+   "name": "Gento Luna",
+   "title": "Gento Luna",
+   "sub": "轮式折叠人形机器人",
+   "tag": "",
+   "models": [
+    "M6S Lite CCS-615",
+    "M6S Lite CCS-680",
+    "M6S Lite CCS-750"
+   ],
+   "points": [
+    "26 自由度（不含灵巧手），整机力控",
+    "全向移动底盘，可原地旋转，最高 1.5 m/s",
+    "可折叠：站立 1720 mm，折叠后 790 mm",
+    "48 V 34.4 Ah 磷酸铁锂电池，续航 4–6 h",
+    "3D 激光雷达 + 超声波导航，头部 2 自由度"
+   ],
+   "use": "适合家庭服务、科研教育、工业巡检与商业服务"
+  },
+  {
+   "id": "skye",
+   "name": "Gento Skye",
+   "title": "Gento Skye",
+   "sub": "轮式升降人形机器人",
+   "tag": "",
+   "models": [
+    "M6S CCS-696",
+    "M6S CCS-809",
+    "M3S Long CCS-920"
+   ],
+   "points": [
+    "V4.0：可选 M6S 696 / M6S 809 / M3S Long 920 三种臂长",
+    "升降立柱行程 785–1685 mm，作业高度 0–2 m",
+    "23 自由度（头部 2、双臂 7×2、腰部 2、升降 1、底盘 4），整机力控",
+    "全向移动底盘（四驱四舵轮），3D SLAM 导航",
+    "标配 5 摄像头：头部 1× D435 + 2× SHW5G，腕部 2× SHW5G 或 D405GA"
+   ],
+   "use": "适合具身智能开发、强化学习、仓储搬运与真实场景验证"
+  }
+ ],
+ "compute": {
+  "cols": [
+   "Jetson AGX Orin 64GB",
+   "Jetson Thor T5000"
+  ],
+  "rows": [
+   [
+    "AI 算力",
+    "275 TOPS（INT8 稀疏）",
+    "2070 TFLOPS（FP4 稀疏）"
+   ],
+   [
+    "CPU",
+    "12 核 Arm Cortex-A78AE，最高 2.2 GHz",
+    "14 核 Arm Neoverse-V3AE，最高 2.6 GHz"
+   ],
+   [
+    "GPU",
+    "2048 核 Ampere，64 个 Tensor Core，最高 1.3 GHz",
+    "2560 核 Blackwell，96 个第五代 Tensor Core，最高 1.57 GHz"
+   ],
+   [
+    "内存",
+    "64 GB LPDDR5，204.8 GB/s",
+    "128 GB LPDDR5X，273 GB/s"
+   ],
+   [
+    "模组功耗",
+    "15–60 W",
+    "40–130 W"
+   ]
+  ],
+  "foot": "NVIDIA 官方数据：Thor 的 AI 性能约为 AGX Orin 的 7.5 倍、能效约 3.5 倍。Marvin Pro 产品单页标注 Thor GPU 最高 1.53 GHz，以出厂配置为准。",
+  "docs": [
+   [
+    "Jetson AGX Orin",
+    "https://www.nvidia.com/en-us/autonomous-machines/embedded-systems/jetson-orin/"
+   ],
+   [
+    "Jetson Thor",
+    "https://www.nvidia.com/en-us/autonomous-machines/embedded-systems/jetson-thor/"
+   ]
+  ]
+ },
+ "headCams": {
+  "pro": {
+   "title": "头部相机（标配）",
+   "rows": [
+    [
+     "头部 RGB-D",
+     "1× Intel RealSense D435：深度最高 1280×720 @ 90 fps，深度视场 87°×58°，RGB 1920×1080 @ 30 fps，理想工作距离 0.3–3 m"
+    ],
+    [
+     "头部 RGB",
+     "2× 森云智能 SHW5G：2560×1984 @ 30 fps，视场 130°×102°，GMSL2"
+    ],
+    [
+     "作用",
+     "环境感知、全局定位、点云采集与目标识别"
+    ],
+    [
+     "整机相机数",
+     "5 个（头部 3 + 腕部 2），全部标配"
+    ]
+   ],
+   "link": [
+    "D435 产品页",
+    "https://realsenseai.com/stereo-depth-cameras/stereo-depth-camera-d435/"
+   ],
+   "summary": "Intel RealSense D435 深度相机 + 2 × SHW5G GMSL2 相机（标配）"
+  },
+  "luna": {
+   "title": "头部相机（标配）",
+   "rows": [
+    [
+     "相机",
+     "RGB-D 深度相机 + 双目相机"
+    ],
+    [
+     "头部自由度",
+     "2 自由度（水平旋转 / 俯仰），全部关节带抱闸"
+    ],
+    [
+     "麦克风",
+     "4 麦克风阵列"
+    ],
+    [
+     "胸部 RGB-D",
+     "可选（见「配件」）"
+    ]
+   ],
+   "link": null,
+   "summary": "头部 RGB-D + 双目相机，2 自由度头部（标配）"
+  },
+  "skye": {
+   "title": "头部相机（标配）",
+   "rows": [
+    [
+     "头部 RGB-D",
+     "1× Intel RealSense D435"
+    ],
+    [
+     "头部 RGB",
+     "2× 森云智能 SHW5G 单目相机"
+    ],
+    [
+     "头部自由度",
+     "2（水平 ±90°，俯仰 +35°/-15°）"
+    ],
+    [
+     "音频",
+     "2× 8 W 扬声器，4 麦克风阵列，RGB 灯带"
+    ],
+    [
+     "整机相机数",
+     "5 个（头部 3 + 腕部 2），胸部 D435 可选"
+    ]
+   ],
+   "link": [
+    "D435 产品页",
+    "https://realsenseai.com/stereo-depth-cameras/stereo-depth-camera-d435/"
+   ],
+   "summary": "Intel RealSense D435 深度相机 + 2 × SHW5G 相机，2 自由度头部（标配）"
+  }
+ },
+ "productSpecs": {
+  "pro": [
+   [
+    "整机自由度",
+    "14（双臂 7×2，不含灵巧手）"
+   ],
+   [
+    "底座",
+    "固定高度刚性立柱"
+   ],
+   [
+    "作业高度",
+    "0.6–1.8 m"
+   ],
+   [
+    "整机重量",
+    "约 80 kg"
+   ],
+   [
+    "供电",
+    "AC 220 V 直接供电，可适配海外电压；无电池"
+   ],
+   [
+    "连续运行",
+    "24 小时"
+   ],
+   [
+    "通讯",
+    "Wi-Fi、以太网"
+   ]
+  ],
+  "luna": [
+   [
+    "外形尺寸",
+    "站立 670×548×1720 mm；折叠 850×548×790 mm"
+   ],
+   [
+    "整机自由度",
+    "26（不含灵巧手）"
+   ],
+   [
+    "整机重量",
+    "约 150 kg"
+   ],
+   [
+    "作业高度",
+    "0–2.1 m"
+   ],
+   [
+    "移动",
+    "四驱 + 四舵轮，全向移动，最高 1.5 m/s"
+   ],
+   [
+    "电池",
+    "磷酸铁锂 DC 48 V 34.4 Ah，续航 4–6 h，充电 ≤1.5 h"
+   ],
+   [
+    "导航",
+    "3D SLAM，3D 激光雷达 + 前后左右各 2 个超声波"
+   ]
+  ],
+  "skye": [
+   [
+    "版本",
+    "V4.0"
+   ],
+   [
+    "外形尺寸",
+    "670×599×1544 mm（立柱收起）"
+   ],
+   [
+    "整机自由度",
+    "23（头部 2、双臂 7×2、腰部 2、升降立柱 1、底盘 4；不含末端执行器）"
+   ],
+   [
+    "整机重量",
+    "约 150 kg"
+   ],
+   [
+    "升降立柱",
+    "行程 785–1685 mm，最高 0.2 m/s，额定负载 80 kg"
+   ],
+   [
+    "作业高度",
+    "0–2.0 m"
+   ],
+   [
+    "腰部",
+    "旋转 ±30°，俯仰 -90°/0°"
+   ],
+   [
+    "移动",
+    "四驱 + 四舵轮，全向移动，最高 1.5 m/s"
+   ],
+   [
+    "电池",
+    "磷酸铁锂 DC 48 V 34.4 Ah，续航 4–6 h，充电 ≤1.5 h"
+   ],
+   [
+    "导航",
+    "3D SLAM，斜置 3D 激光雷达 + 前后左右各 2 个超声波"
+   ],
+   [
+    "外观",
+    "珍珠白全包覆外壳（PC/ABS 哑光喷涂），蓝色头部"
+   ]
+  ]
+ },
+ "sensorStock": "坤维 KWR75B 目前缺货，交期较长。推荐选择 LinkTouch（Blue-Dot）LB63-6-200-15-1.2，现货供应。"
 }

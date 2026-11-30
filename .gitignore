@@ -6,3 +6,6 @@ __pycache__/
 *.pyc
 .DS_Store
 Thumbs.db
+
+# delivery zips from Claude (not part of the site)
+Claude outputs/
