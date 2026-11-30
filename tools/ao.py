@@ -18,7 +18,7 @@ def uniform_samples(tris, spacing, seed=1):
     return a[idx] + (b[idx] - a[idx]) * u[:, None] + (c[idx] - a[idx]) * v[:, None], n[idx]
 
 
-def bake(P, N, tris, R=0.035, spacing=0.004, k=96, strength=1.0):
+def bake(P, N, tris, R=0.035, spacing=0.004, k=96, strength=1.0, despeckle=False):
     S, SN = uniform_samples(tris, spacing)
     tree = cKDTree(S)
     area = spacing ** 2
@@ -43,4 +43,11 @@ def bake(P, N, tris, R=0.035, spacing=0.004, k=96, strength=1.0):
     w = ok & (np.einsum('ijk,ik->ij', N[nb], N) > 0.7); w[:, 0] = True
     for _ in range(2):
         out = (out[nb] * w).sum(1) / np.maximum(w.sum(1), 1)
+    if despeckle:   # isolated dark spots (CAD slivers, split vertices): share AO between coincident copies, then lift lone dark vertices
+        d, nb = vt.query(P, k=48, distance_upper_bound=0.006)
+        ok = np.isfinite(d); nb = np.where(ok, nb, 0)
+        same = ok & (d < 1e-5)
+        out = np.where(same, out[nb], 0).sum(1) / np.maximum(same.sum(1), 1)
+        med = np.nanmedian(np.where(ok, out[nb], np.nan), 1)
+        out = np.where(out < med - 0.05, med, out)
     return out

@@ -35,18 +35,18 @@ def apply(M, tris): return tris @ M[:3, :3].T + M[:3, 3]
 
 # ---------- decimation + normals ----------
 def cluster(tris, cols, cell):
-    v = tris.reshape(-1, 3); c = np.repeat(cols, 3, 0)
+    v = tris.reshape(-1, 3); c = cols if len(cols) == len(v) else np.repeat(cols, 3, 0)   # per-triangle or per-corner attributes
     key = np.floor(v / cell).astype(np.int64)
     ck = np.round(c * 31).astype(np.int64)
-    k = key[:, 0] * 73856093 ^ key[:, 1] * 19349663 ^ key[:, 2] * 83492791 ^ (ck[:, 0] * 1024 + ck[:, 1] * 32 + ck[:, 2]) * 2654435761
-    uk, inv = np.unique(k, return_inverse=True)
+    # exact key (a hash here once merged far-apart vertices and made long stray triangles)
+    uk, inv = np.unique(np.column_stack([key, ck]), axis=0, return_inverse=True); inv = inv.reshape(-1)
     cnt = np.bincount(inv); pos = np.stack([np.bincount(inv, v[:, i]) for i in range(3)], 1) / cnt[:, None]
     col = np.stack([np.bincount(inv, c[:, i]) for i in range(c.shape[1])], 1) / cnt[:, None]
     f = inv.reshape(-1, 3)
     ok = (f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])
     f = f[ok]
     # drop duplicate faces
-    fs = np.sort(f, 1); _, ui = np.unique(fs[:, 0] * 1e12 + fs[:, 1] * 1e6 + fs[:, 2], return_index=True)
+    fs = np.sort(f, 1); _, ui = np.unique(fs, axis=0, return_index=True)
     f = f[np.sort(ui)]
     return pos, col, f
 

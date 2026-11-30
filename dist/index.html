@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Marvin 配置工作室 · Gento Robotics</title><link rel="icon" href="favicon.svg" type="image/svg+xml">
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>机器人配置器 · Gento Robotics</title><link rel="icon" href="favicon.svg" type="image/svg+xml">
 <style>
 /* Gento brand: green #00C896 · ink #0B0A0A · muted #5E6461 · surface #F7F7F7 · D-DIN Exp (matches docs.gentorobotics.ai) */
 @font-face{font-family:'D-DINExp';src:local('D-DINExp'),local('D-DIN Exp'),local('D-DINExp-Regular');font-weight:400;font-display:swap}
@@ -57,11 +57,19 @@ footer{padding:22px clamp(20px,3vw,40px);display:flex;align-items:center;gap:14p
 [hidden]{display:none!important}
 @media(max-width:800px){main{display:block}.stage{position:static;height:auto;min-height:0;padding:18px 5vw}.view{position:relative;inset:auto;flex:none;height:min(78vw,380px);margin:10px -5vw}.stage::before{display:none}.chips{left:5vw;right:5vw;top:8px}.hint{margin-top:0!important}.stage h1{font-size:44px}.spec{padding-top:8px}.spec strong{font-size:18px}.panel{padding:24px 5vw}.steps{margin-bottom:18px;width:100%}.steps button{padding:0 10px 0 4px;font-size:13px}.acc{grid-template-columns:96px 1fr}.acc .pic{width:96px;height:84px}.chips button{font-size:12px;height:26px;padding:0 9px}.g3{grid-template-columns:1fr}.brand span{display:none}}
 @media(max-width:520px){.acc{grid-template-columns:1fr}.acc .pic{width:100%;height:150px}.cmp{font-size:12px}}
+.pick{max-width:1240px;margin:0 auto;padding:clamp(28px,5vw,64px) clamp(20px,3vw,40px) 72px}.pick h1{font-size:clamp(30px,4vw,44px);line-height:1.1;margin:0 0 10px;letter-spacing:-.01em}.pick>p{color:var(--muted);margin:0 0 32px}
+.pgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}.pick .pcard{height:auto;min-height:0;width:auto;white-space:normal;display:flex;flex-direction:column;text-align:left;padding:0;border:1px solid var(--line);border-radius:18px;background:#fff;overflow:hidden;cursor:pointer;font:inherit;color:inherit;transition:border-color .15s,box-shadow .15s,transform .15s}
+.pick .pcard:hover,.pick .pcard:focus-visible{border-color:var(--green);box-shadow:0 10px 30px rgba(0,0,0,.08);transform:translateY(-2px);outline:0}.pcard .im{height:300px;background:var(--surface);display:flex;align-items:center;justify-content:center;padding:18px}.pcard img{max-width:100%;max-height:100%;object-fit:contain}
+.pcard .tx{padding:16px 18px 18px}.pcard b{display:block;font-size:19px;line-height:1.3}.pcard small{display:block;color:var(--muted);font-size:14px;line-height:1.5;margin-top:2px}.pcard .go{display:inline-block;margin-top:12px;font-size:14px;font-weight:600;color:var(--green-d)}
+@media(max-width:1000px){.pgrid{grid-template-columns:repeat(2,1fr)}}@media(max-width:520px){.pcard .im{height:220px}}
+.steps .prodbtn{font-weight:600}
+.steps{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;white-space:nowrap}.steps::-webkit-scrollbar{display:none}.steps{gap:2px}.steps button{font-size:13px}.steps button i{width:20px;height:20px;font-size:11px}.steps button{flex:none;white-space:nowrap;padding:0 8px 0 3px;gap:5px}.steps .prodbtn{padding:0 8px}
+.acc.nopic{grid-template-columns:1fr}
 </style>
-<header><a class="brand" href="https://gentorobotics.ai" target="_blank" rel="noopener"><img src="logo.svg" alt="Gento"><span data-i18n="Marvin 配置工作室">Marvin 配置工作室</span></a>
+<header><a class="brand" href="https://gentorobotics.ai" target="_blank" rel="noopener"><img src="logo.svg" alt="Gento"><span data-i18n="机器人配置器">机器人配置器</span></a>
 <div class="lang" role="group" data-i18n-aria="语言" aria-label="语言"><button data-lang="zh" aria-pressed="true">中文</button><button data-lang="en" aria-pressed="false">EN</button></div></header>
-<main><section class="stage"><div class="eyebrow">MARVIN SERIES</div><h1>Marvin</h1><p data-i18n="双臂力控机械臂">双臂力控机械臂</p>
+<section class="pick" id="pick" hidden></section><main><section class="stage"><div class="eyebrow">MARVIN SERIES</div><h1>Marvin</h1><p data-i18n="双臂力控机械臂">双臂力控机械臂</p>
 <div class="view" id="view"><div class="chips" id="chips"></div><div class="loading" id="loading" data-i18n="正在加载 3D 模型…">正在加载 3D 模型…</div><canvas id="v3d" tabindex="0" data-i18n-aria="Marvin 3D 配置预览，可拖动旋转" aria-label="Marvin 3D 配置预览，可拖动旋转"></canvas></div>
 <p class="hint" id="hint" data-i18n="拖动旋转 · 滚轮或双指缩放 · 右键或 Shift 拖动平移 · 双击复位。颜色与材质为示意，以实物为准。">拖动旋转 · 滚轮或双指缩放 · 右键或 Shift 拖动平移 · 双击复位。颜色与材质为示意，以实物为准。</p>
 <div class="spec" id="spec"></div></section><section class="panel"><div class="steps" id="steps"></div><div id="body"></div></section></main>
-<footer><img src="logo.svg" alt="Gento"><span>Gento Robotics · <span data-i18n="Marvin 配置工作室">Marvin 配置工作室</span></span></footer><script type="module" src="app.js"></script></html>
+<footer><img src="logo.svg" alt="Gento"><span>Gento Robotics · <span data-i18n="机器人配置器">机器人配置器</span></span></footer><script type="module" src="app.js"></script></html>

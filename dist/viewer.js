@@ -14,14 +14,14 @@ const MAT = [ // metal, roughness, clearcoat
 ];
 
 const VS = `#version 300 es
-layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in float aMat; layout(location=3) in vec3 aCol;
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in float aMat; layout(location=3) in vec3 aCol; layout(location=4) in uvec3 aUV;
 uniform vec3 uLo, uExt; uniform mat4 uVP, uM, uLightVP;
-out vec3 vN, vW, vC; out vec4 vL; flat out int vMat;
-void main(){ vec4 w = uM * vec4(uLo + aPos * uExt, 1.0); vW = w.xyz; vN = mat3(uM) * aNrm; vC = aCol; vMat = int(aMat*255.0+0.5); vL = uLightVP * w; gl_Position = uVP * w; }`;
+out vec3 vN, vW, vC; out vec4 vL; out vec2 vUV; flat out int vMat; flat out int vTex;
+void main(){ uint tu = aUV.x | ((aUV.y & 15u) << 8), tv = (aUV.y >> 4) | (aUV.z << 4); vTex = tu + tv > 0u ? 1 : 0; vUV = (vec2(float(tu), float(tv)) - 1.0) / 4094.0; vec4 w = uM * vec4(uLo + aPos * uExt, 1.0); vW = w.xyz; vN = mat3(uM) * aNrm; vC = aCol; vMat = int(aMat*255.0+0.5); vL = uLightVP * w; gl_Position = uVP * w; }`;
 
 const FS = `#version 300 es
 precision highp float;
-in vec3 vN, vW, vC; in vec4 vL; flat in int vMat;
+in vec3 vN, vW, vC; in vec4 vL; in vec2 vUV; flat in int vMat; flat in int vTex; uniform sampler2D uTex;
 uniform vec3 uEye, uTint; uniform float uGhost, uAlpha, uTintMetal, uTintRough, uOpq, uAOon;
 uniform vec3 uMatA[8]; uniform highp sampler2DShadow uShadow; uniform vec3 uKey;
 out vec4 frag;
@@ -57,6 +57,7 @@ void main(){
   vec3 m = uMatA[vMat];
   float metal = m.x, rough = m.y, coat = m.z;
   vec3 base = toLin(vC);
+  if(vTex == 1) base = toLin(texture(uTex, vUV).rgb);   // photographed print on retail packs
   float bao = 1.0;   // baked ambient occlusion (shell parts carry it in the vertex colour)
   if(vMat == 0){ base = toLin(uTint); metal = uTintMetal; rough = uTintRough; bao = mix(1.0, vC.r, uAOon); }
   vec3 f0 = mix(vec3(0.04), base, metal); vec3 diff = base*(1.0-metal);
@@ -134,6 +135,14 @@ export async function createViewer(canvas, base = 'm/', extra = []) {
   const qvao = gl.createVertexArray(); gl.bindVertexArray(qvao); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
 
   const parts = {}; // name -> gpu mesh
+  // textures (photographed prints on retail packs); unit 1, 1x1 white when a part has none
+  const dummyTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, dummyTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
+  function loadTex(url) {
+    return new Promise((ok, bad) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onerror = bad; im.onload = () => {
+      const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im);
+      gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); ok(t); }; im.src = url; });
+  }
   async function load(name) {
     const [meta, buf] = await Promise.all([fetch(base + name + '.json').then(r => r.json()), loadBin(base + name).then(gunzip)]);
     for (const p of meta.parts) {
@@ -143,10 +152,12 @@ export async function createViewer(canvas, base = 'm/', extra = []) {
       gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.BYTE, true, 16, 6);
       gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 1, gl.UNSIGNED_BYTE, true, 16, 9);
       gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 3, gl.UNSIGNED_BYTE, true, 16, 10);
+      gl.enableVertexAttribArray(4); gl.vertexAttribIPointer(4, 3, gl.UNSIGNED_BYTE, 16, 13);
       const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, p.idx32 ? new Uint32Array(buf, p.ioff, p.icount) : new Uint16Array(buf, p.ioff, p.icount), gl.STATIC_DRAW);
       gl.bindVertexArray(null);
-      parts[(meta.prefix || '') + p.name] = { ...p, vao, hi: p.lo.map((v, i) => v + p.ext[i]) };
+      const P = parts[(meta.prefix || '') + p.name] = { ...p, vao, hi: p.lo.map((v, i) => v + p.ext[i]) };
+      if (p.tex) loadTex(base + p.tex).then(t => { P.texObj = t; dirty = true; }).catch(() => { });
     }
     return meta;
   }
@@ -167,6 +178,32 @@ export async function createViewer(canvas, base = 'm/', extra = []) {
   }
   let anim = null, dirty = true;
   const hover = { name: null, lift: {}, info: {}, tip: null, miss: 0 };
+
+  // ---------- KernelMind Apex teleoperation kit (Marvin Pro): closed box; hover lifts the lid, click scatters the contents ----------
+  const KIT = { open: false, h: 0, u: 0, t: 0, K: [0.6, -0.8] }, KBW = 0.50, KBH = 0.14, KWALL = 0.006;
+  const mT = (x, y, z) => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]);
+  const mRy = b => { const c = Math.cos(b), s = Math.sin(b); return new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]); };
+  const mRz = b => { const c = Math.cos(b), s = Math.sin(b); return new Float32Array([c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]); };
+  const KIT_ITEMS = [   // name, in the tray (x, y, yaw, z), scattered round the box (x, y, yaw); first one out is on top
+    ['tk_usb', [0.147, -0.11, 0, 0.026], [0.39, 0.15, -0.4]], ['tk_cable', [0.147, 0.105, 0, 0], [0.06, -0.40, 0.5]], ['tk_hub', [0.147, -0.11, 0, 0], [0.41, -0.14, 0.3]]];
+  function kitItems(ghostOnly) {
+    const K = mT(KIT.K[0], KIT.K[1], 0), L = [];
+    if (ghostOnly) return [['tk_box', K, true], ['tk_lid', m4.mul(K, mT(-KBW / 2, 0, KBH)), true]];
+    const ease = x => x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2, u = ease(KIT.u), cl = x => Math.min(1, Math.max(0, x));
+    const lid = Math.max(KIT.h * 0.55, u * 1.95);
+    L.push(['tk_box', K, false], ['tk_lid', m4.mul(K, m4.mul(mT(-KBW / 2, 0, KBH), mRy(-lid))), false]);
+    // Quest 3 clamshell case: hinge at the back, lid flips up and stays open inside the box; headset shows once it is open
+    const C = m4.mul(K, m4.mul(mT(-0.075, -0.0165, KWALL), mRz(Math.PI))), phi = Math.PI - (Math.PI - 1.5) * ease(cl((KIT.u - 0.35) / 0.55));
+    L.push(['tk_case', C, false], ['tk_clid', m4.mul(C, m4.mul(mT(0.119, 0, 0.056), mRy(-phi))), false]);
+    if (phi < 2.7) L.push(['tk_quest', C, false]);
+    KIT_ITEMS.forEach(([n, a, b], i) => {   // staggered jump out of the tray
+      const k = cl((KIT.u - 0.12 - i * 0.12) / 0.55), e = ease(k), z0 = KWALL + a[3];
+      const x = a[0] + (b[0] - a[0]) * e, y = a[1] + (b[1] - a[1]) * e, z = z0 * (1 - e) + 0.30 * Math.sin(Math.PI * e), yaw = a[2] + (b[2] - a[2]) * e + Math.sin(Math.PI * e) * 0.8;
+      L.push([n, m4.mul(K, m4.mul(mT(x, y, k >= 1 ? 0 : z), mRz(yaw))), false]);
+    });
+    return L;
+  }
+  const COILS = [[0.56, 0.72], [1.0, 0.72]].map(([x, y]) => { const M = new Float32Array(m4.I); M[12] = x; M[13] = y; return M; });
   function hoverM(n) { const h = hover.lift[n] || 0; return h ? zoff(h) : m4.I; }
   const tip = document.createElement('div'); tip.className = 'v3d-tip'; tip.hidden = true; canvas.parentElement.appendChild(tip);
   // picking target
@@ -190,6 +227,8 @@ precision mediump float; uniform vec4 uId; out vec4 f; void main(){ f = uId; }`)
       const ns = k === 'ctrl' ? CTRL_SET : [k];
       for (const n of ns) { if (n.startsWith('kit_') && !state.show.kit) continue; if (state.show[k]) L.push([n, hoverM(n), false]); else if (includeGhosts) L.push([n, m4.I, true]); }
     }
+    if (parts.tk_box && state.product === 'pro' && (state.teleop || (includeGhosts && state.teleopGhost))) L.push(...kitItems(!state.teleop));
+    if (parts.coil && state.product === 'marvin' && (state.coil || (includeGhosts && state.coilGhost))) for (const M of COILS) L.push(['coil', state.coil ? m4.mul(M, hoverM('coil')) : M, !state.coil]);   // one pair = 2 cables
     if (!a) return L;
     for (const s of ['L', 'R']) {
       const X = armX(s); L.push([state.arm + ':arm' + s, X, false]);
@@ -197,9 +236,9 @@ precision mediump float; uniform vec4 uId; out vec4 f; void main(){ f = uId; }`)
       const ft = state.ft[s];
       if (ft) { L.push([ft === 'kwr' ? 'ft_kwr' : 'ft_lb63', tcp, false]); z += ft === 'kwr' ? 0.0315 : 0.033; }
       if (state.cam) { L.push([state.cam === 'd405' ? 'cam_d405' : 'cam_shw5g', m4.mul(tcp, zoff(z)), false]); }
-      if (state.gmsl && a['route' + s]) {
+      if ((state.gmsl || (state.cam && state.product !== 'marvin') || state.cam === 'd405') && a['route' + s]) {
         const c = cable(s, a, tcp, z);
-        if (c) { L.push([c.name, m4.I, false], ['fakra', c.conn, false]); if (c.conn2) L.push(['fakra', c.conn2, false]); if (c.base) L.push([c.base, m4.I, false]); for (const M of c.clips) L.push(['clip', M, false]); }
+        if (c) { L.push([c.name, m4.I, false], [c.cn1, c.conn, false]); if (c.conn2) L.push([c.cn2, c.conn2, false]); if (c.base) L.push([c.base, m4.I, false]); for (const M of c.clips) L.push(['clip', M, false]); }
       }
       if (state.grip[s]) { const zg = z + (state.cam ? 0 : -0.006); L.push(['grip', m4.mul(tcp, zoff(zg)), false]);
         const pl = parts.pin8 && pinLead(s, a, tcp, zg); if (pl) L.push([pl.name, m4.I, false], ['pin8', pl.pin, false], ['gport', pl.port, false]); }
@@ -232,40 +271,47 @@ precision mediump float; uniform vec4 uId; out vec4 f; void main(){ f = uId; }`)
     return P;
   }
   function cable(s, a, tcp, z) {
-    const rt = a['route' + s]; if (!rt || !rt.holeT || state.cam === 'd405') return null;   // D405GA does not use the GMSL2 cable
+    const rt = a['route' + s]; if (!rt || !rt.holeT) return null;
+    const marvin0 = state.product === 'marvin', usb = state.cam === 'd405';
+    // D405GA: USB cable, external on Marvin; Pro / Luna / Skye route every camera cable inside the arm
+    const mode = !marvin0 ? 'int' : usb ? 'ext' : state.gmsl;
     const W = p => m4.xf(tcp, p), Wd = d => norm(xfd(tcp, d));
     const h = rt.holeT, d = rt.holeDirT, E = rt.endT;
     let mpL, axL, loc;                         // connector pose + cable points in tool coordinates
     if (state.cam === 'shw5g') { mpL = add(SHW.p, [0, 0, z]); axL = SHW.a; }
-    else if (state.gmsl === 'int') { mpL = add(h, scl(d, 0.07)); axL = scl(d, -1); }
+    else if (usb) { mpL = [0.068, 0.0355, 0.045 + z]; axL = [0, 1, 0]; }            // USB port on the side of the D405 body
+    else if (mode === 'int') { mpL = add(h, scl(d, 0.07)); axL = scl(d, -1); }
     else { mpL = add(E, [0, 0, 0.06]); axL = [0, 0, -1]; }
-    const boot = add(mpL, scl(axL, 0.042)), pre = add(boot, scl(axL, 0.012));
-    if (state.gmsl === 'int') {
+    const boot = add(mpL, scl(axL, usb ? 0.026 : 0.042)), pre = add(boot, scl(axL, 0.012));
+    if (mode === 'int') {
       const h0 = sub(h, scl(d, 0.006)), h1 = add(h, scl(d, 0.005));
-      if (state.cam === 'shw5g') {      // hug the silver ring round to the camera side, then up into the FAKRA boot
+      if (state.cam) {      // hug the silver ring round to the camera side, then up into the FAKRA boot
         loc = [h0, h1, ...arc(h1, pre), pre, boot];
       } else loc = [h0, h1, boot];
-    } else loc = [...(state.cam === 'shw5g' ? [pre] : []), boot];
+    } else if (usb) {   // from the clip behind the flange, up the camera side in a gentle loop, into the side USB port
+      loc = [[0.056, 0.012, -0.026], [0.062, 0.048, z - 0.004], [0.066, 0.08, z + 0.03], pre, boot];
+    } else loc = [...(state.cam ? [pre] : []), boot];
     const marvin = state.product === 'marvin', X = armX(s), xw = p => marvin ? p : xp(X, p), xd = d => marvin ? d : xfd(X, d);
     // on Pro / Luna the cable starts inside the body, at the arm's base (no stand tail)
     // on Pro / Luna the external cable comes out of the shoulder, runs round to the back (two clips) and hangs to a FAKRA plug
     const bk = !marvin && PT[state.product] && PT[state.product][state.arm] && PT[state.product][state.arm]['back' + s];
     const extPts = marvin ? [...rt.tail.slice().reverse(), ...rt.ext.slice(1)] : bk ? [...bk.pts.slice(1).reverse(), ...rt.ext.slice(bk.skip).map(xw)] : rt.ext.map(xw);
-    const pts = [...(state.gmsl === 'ext' ? extPts : []), ...chaikin(loc).map(W)];
-    const key = [state.product, state.arm, s, state.gmsl, state.cam, z].join('|'), name = 'cable' + s;
+    const pts = [...(mode === 'ext' ? extPts : []), ...chaikin(loc).map(W)];
+    const key = [state.product, state.arm, s, mode, state.cam, z].join('|'), name = 'cable' + s;
     if (cableCache[name] !== key) { cableCache[name] = key; if (parts[name]) gl.deleteVertexArray(parts[name].vao); parts[name] = tube(pts, 0.0024); }
     const conn = basis(W(mpL), Wd(axL), Wd([0, 0, 1]));
-    const clips = state.gmsl === 'ext' ? rt.clips.map(([p, t, o]) => basis(xw(p), xd(t), xd(scl(o, -1)))) : [];
+    const cn1 = usb ? 'usbc' : 'fakra', cn2 = usb ? 'usba' : 'fakra';
+    const clips = mode === 'ext' ? rt.clips.map(([p, t, o]) => basis(xw(p), xd(t), xd(scl(o, -1)))) : [];
     if (!marvin) {
-      if (bk && state.gmsl === 'ext') for (const [p, t, o] of bk.clips) clips.push(basis(p, t, scl(o, -1)));
-      return { name, conn, clips, base: null, conn2: bk && state.gmsl === 'ext' ? basis(...bk.conn) : null };
+      if (bk && mode === 'ext') for (const [p, t, o] of bk.clips) clips.push(basis(p, t, scl(o, -1)));
+      return { name, conn, cn1, cn2, clips, base: null, conn2: bk && mode === 'ext' ? basis(...bk.conn) : null };
     }
     // far end: leaves the bottom of the J1 base and ends in a blue FAKRA plug (internal: separate piece out of the base)
     let base = null;
-    if (state.gmsl === 'int') { base = 'bcable' + s; const bk = [state.arm, s].join('|');
+    if (mode === 'int') { base = 'bcable' + s; const bk = [state.arm, s].join('|');
       if (cableCache[base] !== bk) { cableCache[base] = bk; if (parts[base]) gl.deleteVertexArray(parts[base].vao); parts[base] = tube(rt.itail, 0.0024); } }
-    const [mpB, axB, xB] = state.gmsl === 'int' ? rt.itailConn : rt.tailConn;
-    return { name, conn, clips, base, conn2: basis(mpB, axB, xB) };
+    const [mpB, axB, xB] = mode === 'int' ? rt.itailConn : rt.tailConn;
+    return { name, conn, cn1, cn2, clips, base, conn2: basis(mpB, axB, xB) };
   }
   // 8-pin lead: flange 8-pin connector -> connector port on the side of the gripper
   function pinLead(s, a, tcp, zg) {
@@ -310,6 +356,7 @@ precision mediump float; uniform vec4 uId; out vec4 f; void main(){ f = uId; }`)
     gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.BYTE, true, 16, 6);
     gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 1, gl.UNSIGNED_BYTE, true, 16, 9);
     gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 3, gl.UNSIGNED_BYTE, true, 16, 10);
+    gl.enableVertexAttribArray(4); gl.vertexAttribIPointer(4, 3, gl.UNSIGNED_BYTE, 16, 13);
     const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(I), gl.STATIC_DRAW);
     gl.bindVertexArray(null);
     return { name: 'cable', vao, icount: I.length, idx32: true, lo, ext, hi };
@@ -338,7 +385,7 @@ precision mediump float; uniform vec4 uId; out vec4 f; void main(){ f = uId; }`)
     const e = add(b.c, scl(KEY, 4));
     return m4.mul(m4.ortho(-r, r, -r, r, 0.5, 8), m4.look(e, b.c, [0, 0, 1]));
   }
-  function drawMesh(p, prg) { gl.bindVertexArray(p.vao); gl.uniform3fv(u(prg, 'uLo'), p.lo); gl.uniform3fv(u(prg, 'uExt'), p.ext); gl.drawElements(gl.TRIANGLES, p.icount, p.idx32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0); }
+  function drawMesh(p, prg) { if (prg === prog) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, p.texObj || dummyTex); gl.activeTexture(gl.TEXTURE0); } gl.bindVertexArray(p.vao); gl.uniform3fv(u(prg, 'uLo'), p.lo); gl.uniform3fv(u(prg, 'uExt'), p.ext); gl.drawElements(gl.TRIANGLES, p.icount, p.idx32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0); }
 
   function draw(c = cam, w = canvas.width, h = canvas.height, opts = {}) {
     const all = opts.list || items(!opts.noGhosts);
@@ -363,7 +410,7 @@ precision mediump float; uniform vec4 uId; out vec4 f; void main(){ f = uId; }`)
     }
     gl.useProgram(prog);
     gl.uniformMatrix4fv(u(prog, 'uVP'), false, VP); gl.uniformMatrix4fv(u(prog, 'uLightVP'), false, LVP); gl.uniform3fv(u(prog, 'uEye'), eye);
-    gl.uniform3fv(u(prog, 'uKey'), KEY); gl.uniform1i(u(prog, 'uShadow'), 0);
+    gl.uniform3fv(u(prog, 'uKey'), KEY); gl.uniform1i(u(prog, 'uShadow'), 0); gl.uniform1i(u(prog, 'uTex'), 1);
     gl.uniform3fv(u(prog, 'uMatA'), MAT.flat()); gl.uniform3fv(u(prog, 'uTint'), hex(state.tint)); gl.uniform1f(u(prog, 'uTintMetal'), state.tintMetal); gl.uniform1f(u(prog, 'uTintRough'), state.tintRough);
     gl.uniform1f(u(prog, 'uGhost'), 0); gl.uniform1f(u(prog, 'uAlpha'), 1); gl.uniform1f(u(prog, 'uAOon'), state.ao ? 1 : 0);
     for (const [n, M] of solid) { const p = parts[n]; if (!p) continue; gl.uniformMatrix4fv(u(prog, 'uM'), false, M); drawMesh(p, prog); }
@@ -377,7 +424,7 @@ precision mediump float; uniform vec4 uId; out vec4 f; void main(){ f = uId; }`)
   }
 
   function pick(px, py) {
-    const names = Object.keys(hover.info).filter(n => state.show.ctrl || !CTRL_SET.includes(n)).filter(n => state.show.kit || !n.startsWith('kit_')).filter(n => parts[n] && (CTRL_SET.includes(n) ? state.show.ctrl : state.show[n]));
+    const names = Object.keys(hover.info).filter(n => state.show.ctrl || !CTRL_SET.includes(n)).filter(n => state.show.kit || !n.startsWith('kit_')).filter(n => parts[n] && (CTRL_SET.includes(n) ? state.show.ctrl : n === 'coil' ? state.coil : n.startsWith('tk_') ? state.teleop && state.product === 'pro' && (KIT.u > 0.9 || n === 'tk_box' || n === 'tk_lid') : state.show[n]));
     if (!names.length) return null;
     const w = Math.max(1, canvas.width >> 1), h = Math.max(1, canvas.height >> 1);
     if (w !== pw || h !== ph) {
@@ -392,7 +439,7 @@ precision mediump float; uniform vec4 uId; out vec4 f; void main(){ f = uId; }`)
     gl.uniformMatrix4fv(u(pprog, 'uLightVP'), false, VP);
     const all = items(false); let id = 0; const map = {};
     for (const [n, M0] of all) { const p = parts[n]; if (!p) continue; id++; map[id] = n; let M = M0;
-      if (hover.info[n]) { const c = p.lo.map((v, i) => v + p.ext[i] / 2), k = 1.18; M = new Float32Array([k, 0, 0, 0, 0, k, 0, 0, 0, 0, k, 0, c[0] * (1 - k), c[1] * (1 - k), c[2] * (1 - k), 1]); } gl.uniform4f(u(pprog, 'uId'), (id & 255) / 255, ((id >> 8) & 255) / 255, 0, 1); gl.uniformMatrix4fv(u(pprog, 'uM'), false, M); drawMesh(p, pprog); }
+      if (hover.info[n]) { const c = p.lo.map((v, i) => v + p.ext[i] / 2), k = 1.18; M = m4.mul(M0, new Float32Array([k, 0, 0, 0, 0, k, 0, 0, 0, 0, k, 0, c[0] * (1 - k), c[1] * (1 - k), c[2] * (1 - k), 1])); } gl.uniform4f(u(pprog, 'uId'), (id & 255) / 255, ((id >> 8) & 255) / 255, 0, 1); gl.uniformMatrix4fv(u(pprog, 'uM'), false, M); drawMesh(p, pprog); }
     const px_ = new Uint8Array(4); gl.readPixels(Math.floor(px * w), Math.floor((1 - py) * h), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px_);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindVertexArray(null); dirty = true;
     const hit = map[px_[0] + (px_[1] << 8)];
@@ -407,7 +454,7 @@ precision mediump float; uniform vec4 uId; out vec4 f; void main(){ f = uId; }`)
   function setHover(n, e) {
     if (n !== hover.name) { hover.name = n; dirty = true; canvas.style.cursor = n ? 'pointer' : ''; }
     if (!n) { tip.hidden = true; return; }
-    const info = hover.info[n]; tip.innerHTML = '<b>' + info.title + '</b>' + info.desc; tip.hidden = false;
+    const info = (n === 'tk_box' || n === 'tk_lid') ? hover.info[KIT.open ? 'tk_open' : 'tk_box'] || hover.info[n] : hover.info[n]; tip.innerHTML = '<b>' + info.title + '</b>' + info.desc; tip.hidden = false;
     const r = canvas.getBoundingClientRect(), pr = canvas.parentElement.getBoundingClientRect();
     let x = e.clientX - pr.left + 14, y = e.clientY - pr.top + 14;
     if (x + 260 > pr.width) x = e.clientX - pr.left - 274; if (y + tip.offsetHeight > pr.height) y = e.clientY - pr.top - tip.offsetHeight - 10;
@@ -417,6 +464,10 @@ precision mediump float; uniform vec4 uId; out vec4 f; void main(){ f = uId; }`)
     resize();
     if (pendingPick && t - lastPick > 50) { const e = pendingPick; pendingPick = null; lastPick = t; const r = canvas.getBoundingClientRect(); let h = pick((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); if (!h && hover.name && ++hover.miss < 3) h = hover.name; else if (h) hover.miss = 0; setHover(h, e); }
     for (const n of Object.keys(hover.info)) { const tgt = n === hover.name ? 0.025 : 0, cur = hover.lift[n] || 0; if (Math.abs(tgt - cur) > 1e-4) { hover.lift[n] = cur + (tgt - cur) * 0.25; dirty = true; } else if (cur !== tgt) { hover.lift[n] = tgt; dirty = true; } }
+    { const dt = Math.min(0.05, (t - (KIT.t || t)) / 1000); KIT.t = t;
+      const ht = !KIT.open && (hover.name === 'tk_box' || hover.name === 'tk_lid') ? 1 : 0, ut = KIT.open ? 1 : 0;
+      if (Math.abs(KIT.h - ht) > 1e-3) { KIT.h += (ht - KIT.h) * Math.min(1, dt * 10); dirty = true; } else KIT.h = ht;
+      if (KIT.u !== ut) { KIT.u = ut > KIT.u ? Math.min(1, KIT.u + dt / 1.1) : Math.max(0, KIT.u - dt / 0.8); dirty = true; } }
     if (anim) {
       const k = Math.min(1, (t - anim.t0) / anim.dur), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
       cam.yaw = lerp(anim.a.yaw, anim.b.yaw, e); cam.pitch = lerp(anim.a.pitch, anim.b.pitch, e); cam.dist = lerp(anim.a.dist, anim.b.dist, e);
@@ -428,7 +479,9 @@ precision mediump float; uniform vec4 uId; out vec4 f; void main(){ f = uId; }`)
 
   // controls
   let drag = null; const pts = new Map();
-  canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); drag = { pan: e.button === 2 || e.shiftKey, d0: null }; anim = null; });
+  let down0 = null;
+  canvas.addEventListener('pointerup', e => { if (down0 && Math.hypot(e.clientX - down0[0], e.clientY - down0[1]) < 5 && /^tk_(box|lid|case|clid)$/.test(hover.name || '')) { KIT.open = !KIT.open; dirty = true; tip.hidden = true; } });
+  canvas.addEventListener('pointerdown', e => { down0 = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); drag = { pan: e.button === 2 || e.shiftKey, d0: null }; anim = null; });
   canvas.addEventListener('pointermove', e => {
     if (!drag || !pts.has(e.pointerId)) return;
     const prev = pts.get(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
@@ -450,7 +503,7 @@ precision mediump float; uniform vec4 uId; out vec4 f; void main(){ f = uId; }`)
     armL: () => [[state.arm + ':armL', armX('L')]], armR: () => [[state.arm + ':armR', armX('R')]],
     body: () => items(false).filter(x => /_(body|base|head)$/.test(x[0])),
     robot: () => items(false).filter(x => /(_body|_base|_head|:arm)/.test(x[0])),
-    frame: () => [['frame', m4.I]], base: () => [['base', m4.I]], ctrl: () => CTRL_SET.filter(n => state.show.kit || !n.startsWith('kit_')).map(n => [n, m4.I]), psu: () => [['psu', m4.I]],
+    frame: () => [['frame', m4.I]], base: () => [['base', m4.I]], ctrl: () => CTRL_SET.filter(n => state.show.kit || !n.startsWith('kit_')).map(n => [n, m4.I]), psu: () => [['psu', m4.I]], coil: () => COILS.map(M => ['coil', M]), teleop: () => { const s0 = KIT.u; KIT.u = state.teleop ? 1 : 0; const l = kitItems(false); KIT.u = s0; return l.map(([n, M]) => [n, M]); },
     // nothing fitted yet: frame the flange area using the outline gripper
     ee: () => { const l = items(false).filter(x => /^(ft_|cam_|grip|fakra|pin8|gport|pcable)/.test(x[0])); return l.length ? l : items(true).filter(x => x[0] === 'grip'); },
     cable: () => items(false).filter(x => /^(cable|bcable|fakra|clip)/.test(x[0])),
@@ -461,6 +514,7 @@ precision mediump float; uniform vec4 uId; out vec4 f; void main(){ f = uId; }`)
       const first = !state.arm; state.arm = id; dirty = true; if (first) api.focus('all', 0);
     },
     async setProduct(p) { state.product = p; dirty = true; if (p !== 'marvin' && !parts[p + '_body']) { bodies[p] ??= load(p); await bodies[p]; dirty = true; } },
+    setKit(open, instant) { KIT.open = !!open; if (instant) KIT.u = open ? 1 : 0; dirty = true; },
     setHoverInfo(info) { hover.info = info; },
     set(s) { for (const k in s) state[k] = (typeof s[k] === 'object' && s[k] && !Array.isArray(s[k])) ? { ...s[k] } : s[k]; dirty = true; },
     focus(g, ms = 700) {

@@ -13,8 +13,9 @@ const isM=()=>prod().id==='marvin';
 const vals=C.dims.map(d=>REC.includes(d.key)?d.values[1]:d.values[0]);
 const V=k=>vals[D[k]],setV=(k,v)=>{vals[D[k]]=v};
 const customer={机构:'',联系人:'',邮箱:'',交付地区:'',套数:'1',其他需求:''};
-let step=0,ack=false,revision=1,exported=false;const ref='MV-'+crypto.randomUUID().slice(0,8).toUpperCase();
+let picked=false,step=0,ack=false,revision=1,exported=false;const ref='MV-'+crypto.randomUUID().slice(0,8).toUpperCase();
 const NAMES=['机械臂','外观','末端与相机','配件','配置单'];
+const SHOWN=[0,2,3,4];   // the finish step is hidden: every product has a single standard colour
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const model=()=>C.models.find(m=>m.name===V('model'));
 const famOf=()=>C.families.find(f=>f.models.includes(V('model')));
@@ -23,7 +24,7 @@ const color=()=>C.colors.find(c=>c.name===defColor());
 const defColor=()=>prod().id==='luna'?'燕麦色':'天机白';
 const off=k=>V(k)===C.dims[D[k]].values[0];
 const sensorOn=()=>!off('sensor');
-const locked=()=>V('gmsl')==='GMSL2 内走线'&&!ack;
+const locked=()=>isM()&&V('camera')==='SHW5G'&&V('gmsl')==='GMSL2 内走线'&&!ack;
 const colon=()=>lang==='en'?': ':'：';
 function code(){let n=0;for(const d of C.dims){let i=d.values.indexOf(V(d.key));if(d.key==='sensorModel'&&!sensorOn())i=0;n=n*d.values.length+i}return 'MV-D2-'+String(n+1).padStart(6,'0')}
 function changed(){if(exported){revision++;exported=false}}
@@ -31,7 +32,7 @@ function changed(){if(exported){revision++;exported=false}}
 // static page text (index.html elements carrying data-i18n)
 function staticText(){
  document.documentElement.lang=lang==='en'?'en':'zh-CN';
- document.title=t('Marvin 配置工作室')+' · Gento Robotics';
+ document.title=t('机器人配置器')+' · Gento Robotics';
  document.querySelectorAll('[data-i18n]').forEach(el=>{el.textContent=t(el.dataset.i18n)});
  document.querySelectorAll('[data-i18n-aria]').forEach(el=>el.setAttribute('aria-label',t(el.dataset.i18nAria)));
  document.querySelectorAll('[data-lang]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lang===lang));
@@ -41,7 +42,7 @@ function staticText(){
 let viewer=null,thumbs={};
 const sides=k=>k==='gripper'?{L:!off(k),R:!off(k)}:({L:V(k)==='仅左臂'||V(k)==='左右双臂',R:V(k)==='仅右臂'||V(k)==='左右双臂'});
 function state3d(){const s=sides('sensor'),m=V('sensorModel').includes('KWR')?'kwr':'lb63',c=color();
- return {tint:c.hex,tintMetal:c.metal,tintRough:c.rough,show:isM()?{frame:!off('frame'),base:!off('base'),ctrl:!off('controller'),psu:!off('power'),kit:step>=3}:{},ft:{L:s.L?m:null,R:s.R?m:null},cam:off('camera')?null:V('camera')==='D405GA'?'d405':'shw5g',gmsl:off('gmsl')?null:V('gmsl')==='GMSL2 内走线'?'int':'ext',grip:sides('gripper')}}
+ return {tint:c.hex,tintMetal:c.metal,tintRough:c.rough,show:isM()?{frame:!off('frame'),base:!off('base'),ctrl:!off('controller'),psu:!off('power'),kit:step>=3}:{},ft:{L:s.L?m:null,R:s.R?m:null},cam:off('camera')?null:V('camera')==='D405GA'?'d405':'shw5g',gmsl:!isM()||V('camera')!=='SHW5G'||off('gmsl')?null:V('gmsl')==='GMSL2 内走线'?'int':'ext',teleop:prod().id==='pro'&&!off('teleop'),teleopGhost:prod().id==='pro'&&step>=3,coil:isM()&&off('camera')&&!off('coil'),coilGhost:isM()&&off('camera')&&step>=3,grip:sides('gripper')}}
 let armReq=null;
 let prodReq=null;
 async function sync3d(){
@@ -64,18 +65,18 @@ createViewer(document.getElementById('v3d')).then(async v=>{
  chipsHTML();
  const T=(k,n,y,p)=>thumbs[k]=v.thumb(n,264,208,y,p);
  T('frame',['frame'],-0.6,0.35);T('base',['base'],-0.6,0.28);T('ft_lb63',['ft_lb63'],-0.6,0.6);T('ft_kwr',['ft_kwr'],-0.6,0.6);
- T('cam_shw5g',['cam_shw5g'],-1.1,0.5);T('cam_d405',['cam_d405'],-1.1,0.5);T('grip',['grip'],-1.0,0.4);T('psu',['psu'],-0.5,0.55);
+ T('cam_shw5g',['cam_shw5g'],-1.1,0.5);T('cam_d405',['cam_d405'],-1.1,0.5);T('grip',['grip'],-1.0,0.4);T('psu',['psu'],-0.5,0.55);T('coil',['coil'],-0.6,0.9);T('tk',['tk_box','tk_lid'],-0.7,0.55);
  if(step===2||step===3)view();
 }).catch(e=>{console.warn(e);document.getElementById('loading').remove();document.getElementById('v3d').outerHTML='<img class="fallback" src="marvin.webp" alt="'+t('Marvin 双臂产品参考图')+'">';document.getElementById('chips').remove();const h=document.getElementById('hint');h.dataset.i18n='当前浏览器不支持 WebGL2，无法显示 3D 预览，图为系列参考图。';h.textContent=t(h.dataset.i18n)});
 
 
 // ---------- UI pieces ----------
-const QTY={'选配 1 套':'1 套','选配 1 件':'1 件','选配 1 个':'1 个'};
+const QTY={'选配 1 套':'1 套','选配 1 件':'1 件','选配 1 个':'1 个','选配 1 对':'1 对'};
 const seg=(k0,labels,recJ)=>{const k=k0.split(':')[0],std=k0!==k;return '<div class="seg">'+C.dims[D[k]].values.map((v,j)=>std&&j===0?'':'<button data-k="'+k+'" data-j="'+j+'" aria-pressed="'+(V(k)===v)+'">'+esc(t(labels?labels[j]:QTY[v]||v))+(recJ===j?rec():'')+'</button>').join('')+'</div>'};
 function card(k,title,note,thumb,focus,extra=''){
  const sel=k&&(k==='compute'||k.includes(':')||!off(k));
- const pic=thumb?'<img src="'+thumb.src+'" alt="">'+(thumb.cap?'<em>'+t(thumb.cap)+'</em>':''):'<small>'+t(viewer?'暂无 3D 模型':'加载中…')+'</small>';
- return '<div class="acc'+(sel?' sel':'')+'"><div class="pic">'+pic+'</div><div><h4><span>'+title+'</span>'+(focus?'<button data-focus="'+focus+'" '+(viewer?'':'disabled')+'>'+t('在 3D 中查看')+'</button>':'<small>'+t('暂无 3D 模型')+'</small>')+'</h4><p>'+t(note)+'</p>'+(k?seg(k):'')+extra+'</div></div>';
+ const pic=thumb?'<div class="pic"><img src="'+thumb.src+'" alt="">'+(thumb.cap?'<em>'+t(thumb.cap)+'</em>':'')+'</div>':'';
+ return '<div class="acc'+(sel?' sel':'')+(pic?'':' nopic')+'">'+pic+'<div><h4><span>'+title+'</span>'+(focus?'<button data-focus="'+focus+'" '+(viewer?'':'disabled')+'>'+t('在 3D 中查看')+'</button>':'')+'</h4><p>'+t(note)+'</p>'+(k?seg(k):'')+extra+'</div></div>';
 }
 const rec=()=>' <span class="rec">'+t('官方推荐')+'</span>';
 const miss=k=>off(k)?'<p class="warn"><b>'+t(C.missing[k][0])+colon()+'</b>'+t(C.missing[k][1])+'</p>':'';
@@ -83,7 +84,7 @@ const missing=()=>isM()?REC.filter(off):[];
 const th=(key,cap='3D 模型')=>thumbs[key]?{src:thumbs[key],cap}:null;
 const help=(id,text)=>'<button class="q" data-help="'+id+'" aria-expanded="false" aria-label="'+t('说明')+'">?</button><div class="tip" id="tip-'+id+'" hidden>'+text+'</div>';
 const GMSL_HELP_ZH='<b>什么是 GMSL2 相机线？</b>GMSL2（Gigabit Multimedia Serial Link 2）是一种高速串行相机链路：一根同轴线即可同时传输高清视频、控制信号和供电，前向带宽约 6 Gbps，线长可达约 15 m，常用于把腕部或头部相机接到 Jetson Orin / Thor 等主机。<br><br><b>外走线</b>：线缆沿手臂外侧固定，更换维护方便，推荐。<br><b>内走线</b>：线缆穿过关节内部，外观更整洁，但长期反复弯折可能磨损线缆，导致掉帧或信号中断，更换也更费时。';
-const gmslBlock=()=>V('camera')!=='SHW5G'?'':'<div class="sub"><b class="hq">'+t('GMSL2 相机线')+help('gmsl',t(GMSL_HELP_ZH))+'</b><div class="grid g3">'+C.dims[D.gmsl].values.map((v,j)=>'<button class="choice" data-k="gmsl" data-j="'+j+'" aria-pressed="'+(V('gmsl')===v)+'"><b>'+t(v)+(j===1?rec():'')+'</b><small>'+t(['无相机线需求','维护方便','需确认风险'][j])+'</small></button>').join('')+'</div>'+(off('gmsl')?'<p class="warn">'+t('SHW5G 通过 GMSL2 传输图像，需要 GMSL2 相机线（推荐外走线）。')+'</p>':'')+(V('gmsl')==='GMSL2 内走线'?'<label class="pair warn strong"><input id="ack" type="checkbox" '+(ack?'checked':'')+'><span><b>'+t('必须确认后才能继续：')+'</b>'+t('我已了解并同意，GMSL2 内走线随关节长期反复弯折，可能导致线缆磨损、偶发掉帧或信号中断，且后续更换更费时。')+'</span></label>':'')+'</div>';
+const gmslBlock=()=>!isM()?'<div class="sub"><p class="fine">'+t('相机线缆在手臂与机身内部走线（标配），无需选择走线方式。')+'</p></div>':V('camera')==='D405GA'?'<div class="sub"><b class="hq">'+t('USB 相机线（随相机提供）')+'</b><div class="grid"><button class="choice" aria-pressed="true" disabled style="opacity:1;cursor:default"><b>'+t('USB 相机线 · 外走线')+'</b><small>'+t('随相机套件提供')+'</small></button></div><p class="fine">'+t('USB 线缆不耐长期反复弯折，不适合随关节内走线，因此 D405GA 仅提供外走线。')+'</p></div>':V('camera')!=='SHW5G'?'':'<div class="sub"><b class="hq">'+t('GMSL2 相机线（随相机提供）')+help('gmsl',t(GMSL_HELP_ZH))+'</b><div class="grid">'+C.dims[D.gmsl].values.map((v,j)=>!j?'':'<button class="choice" data-k="gmsl" data-j="'+j+'" aria-pressed="'+(V('gmsl')===v)+'"><b>'+t(v)+(j===1?rec():'')+'</b><small>'+t(['无相机线需求','维护方便','需确认风险'][j])+'</small></button>').join('')+'</div>'+(V('gmsl')==='GMSL2 内走线'?'<label class="pair warn strong"><input id="ack" type="checkbox" '+(ack?'checked':'')+'><span><b>'+t('必须确认后才能继续：')+'</b>'+t('我已了解并同意，GMSL2 内走线随关节长期反复弯折，可能导致线缆磨损、偶发掉帧或信号中断，且后续更换更费时。')+'</span></label>':'')+'</div>';
 function sensorTable(){const s=C.sensors,sel=s.cols.indexOf(V('sensorModel'));
  return '<table class="cmp"><thead><tr><th>'+t('厂家规格')+'</th>'+s.cols.map((c,i)=>'<th'+(i===sel?' class="on"':'')+'>'+c+'</th>').join('')+'</tr></thead><tbody>'+s.rows.map(r=>'<tr><td>'+t(r[0])+'</td><td'+(sel===0?' class="on"':'')+'>'+t(r[1])+'</td><td'+(sel===1?' class="on"':'')+'>'+t(r[2])+'</td></tr>').join('')+'</tbody></table><p class="fine">'+t(s.foot)+' '+t('资料：')+s.docs.map(d=>'<a href="'+d[1]+'" target="_blank" rel="noopener">'+t(d[0])+'</a>').join(' · ')+'</p>'}
 const CUST_KEYS=Object.keys(customer);
@@ -93,26 +94,30 @@ function rows(){
  const m=model(),s=sides('sensor'),n=(s.L&&s.R)?2:1;
  const r=[['配置单号',ref+' / V'+revision],['配置编号',code()],['日期',new Date().toLocaleDateString(lang==='en'?'en-US':'zh-CN')],...Object.entries(customer).filter(([k])=>k!=='其他需求').map(([k,v])=>[k,v||t('未填写')]),
   ['产品',t(prod().name)+' · '+t(prod().sub)],['机械臂型号',tf('左右臂均为 {0}',m.name)+' · '+[m.reach,m.payload,m.weight].join(' / ')],['壳体颜色',tf('{0}（亮光）',t(defColor()))],
-  ['GMSL2 相机线',t(V('gmsl'))],...(V('gmsl')==='GMSL2 内走线'?[['内走线风险',t(ack?'客户已确认线缆弯折、信号与维护风险':'待确认')]]:[]),
+  ['相机线',off('camera')?(isM()&&!off('coil')?t('GMSL2 相机线 × 1 对（2 根，盘卷交付）'):t('不需要')):!isM()?t('机身内走线（标配）'):V('camera')==='D405GA'?t('USB 相机线，外走线（随相机提供）'):tf('GMSL2 相机线，{0}（随相机提供）',t(V('gmsl').replace('GMSL2 ','')))],...(isM()&&V('camera')==='SHW5G'&&V('gmsl')==='GMSL2 内走线'?[['内走线风险',t(ack?'客户已确认线缆弯折、信号与维护风险':'待确认')]]:[]),
   ['腕部相机套件',off('camera')?t('不选配'):tf('{0}（左右臂各 1 套）',V('camera'))],...(V('camera')==='SHW5G'&&isM()?[['相机接入提示',t('需自备 GMSL2 解串板读取视频流（Marvin 双臂不含 Orin 与解串板）')]]:[]),...(V('camera')==='D405GA'&&!off('gmsl')?[['相机线提示',t('D405GA 不使用 GMSL2 相机线，线缆方案待销售确认')]]:[]),
   ['末端六维力传感器',sensorOn()?V('sensorModel')+' · '+t(V('sensor'))+tf('（{0} 个）',n):t('不选配')],
   ['KernelMind Omni-Gripper',off('gripper')?t('不选配'):t('左右双臂各 1 个（共 2 个）')],...(off('gripper')?[]:[['8Pin 接口方向',t('默认按当前方向出厂（可调整为双臂 8Pin 均朝上）')]]),
-  ...(isM()?[]:[['头部相机',t(C.headCams[prod().id].summary)],['计算平台',V('compute')+t('（集成于机身）')],...(prod().id!=='pro'?['thorax','dock'].map(k=>[C.dims[D[k]].label,off(k)?t('不选配'):t('1 个')]):[])]),
+  ...(isM()?[]:[['头部相机',t(C.headCams[prod().id].summary)],['计算平台',V('compute')+t('（集成于机身）')],...(prod().id!=='pro'?['thorax','dock'].map(k=>[C.dims[D[k]].label,off(k)?t('不选配'):t('1 个')]):[['VR 遥操作套件',off('teleop')?t('不选配'):t('KernelMind Apex 遥操作套件 × 1（含 Meta Quest 3）')]])]),
   ...(isM()?['controller','power','frame','base']:[]).map(k=>[C.dims[D[k]].label,(lang==='en'?({'选配 1 套':'1 set','选配 1 件':'1 unit'}[V(k)]||t(V(k))):V(k))+(k==='controller'&&!off(k)?t('（预装控制 SDK 固件，含以太网线）'):'')]),
   ...(off('base')||!isM()?[]:[['海外交付提示',t('移动底座体积大、重量重，中国大陆以外交付运费可能大幅增加；可考虑含底座及一体化控制箱的 Marvin Pro')]]),
   ...missing().map(k=>['未选配提示',t(C.dims[D[k]].label)+colon()+t(C.missing[k][2])]),
   ['其他需求',customer.其他需求||t('无')],...(customer.其他需求?[['定制状态',t('待研发评估')]]:[])];
  return r;
 }
+function pickView(){const pk=document.getElementById('pick');
+ pk.innerHTML='<h1>'+t('选择产品')+'</h1><p>'+t('先选择要配置的产品，下一步再选择机械臂与配件。')+'</p><div class="pgrid">'+C.products.map((p,j)=>'<button class="pcard" data-prod="'+j+'"><div class="im"><img src="'+p.img+'" alt="'+esc(t(p.name))+'" loading="lazy"></div><div class="tx"><b>'+t(p.name)+'</b><small>'+t(p.short)+'</small><small>'+t(p.key)+'</small><span class="go">'+t('开始配置')+' →</span></div></button>').join('')+'</div>'}
 function view(){
+ const pk=document.getElementById('pick'),mn=document.querySelector('main');
+ if(!picked){pk.hidden=false;mn.hidden=true;pickView();return}
+ if(mn.hidden){pk.hidden=true;mn.hidden=false;setTimeout(()=>{dispatchEvent(new Event('resize'));viewer&&viewer.focus(isM()?'arms':'all',0)},30)}
  sync3d();
  const m=model(),names=NAMES.map(t),P=prod();
  {const st=document.querySelector('.stage');st.querySelector('.eyebrow').textContent=P.id==='luna'?'GENTO LUNA':P.id==='skye'?'GENTO SKYE':P.id==='pro'?'MARVIN PRO':'MARVIN SERIES';st.querySelector('h1').textContent=P.name.replace(' 双臂','');const p=st.querySelector('h1+p');p.dataset.i18n=P.id==='marvin'?'双臂力控机械臂':P.sub;p.textContent=t(p.dataset.i18n);}
  spec.innerHTML=[[m.reach,'工作半径'],[m.payload,'额定负载'],[m.weight,'单臂重量']].map(([v,l])=>'<div><strong>'+v+'</strong><small>'+t(l)+'</small></div>').join('');
- steps.innerHTML=names.map((v,i)=>'<button class="'+(step===i?'on':'')+'" data-step="'+i+'"'+(i>1&&locked()?' disabled title="'+t('请先确认内走线风险')+'"':'')+'><i>'+(i+1)+'</i>'+v+'</button>').join('');
+ steps.innerHTML='<button class="prodbtn" data-pick="1" title="'+t('更换产品')+'">'+({marvin:'Marvin',pro:'Marvin Pro',luna:'Luna',skye:'Skye'}[P.id])+' ⇄</button>'+SHOWN.map((i,k)=>'<button class="'+(step===i?'on':'')+'" data-step="'+i+'"'+(i>2&&locked()?' disabled title="'+t('请先确认内走线风险')+'"':'')+'><i>'+(k+1)+'</i>'+names[i]+'</button>').join('');
  let h='<h2>'+t(['选择机械臂','外观颜色','末端执行与腕部相机','选择配件','预览配置单'][step])+'</h2>';
  if(step===0){const fam=famsOf().find(f=>f.id===famOf().id)||famsOf()[0],P=prod();
-  h+='<h3>'+t('产品')+'</h3><div class="grid g3">'+C.products.map((p,j)=>'<button class="choice fam" data-prod="'+j+'" aria-pressed="'+(P.id===p.id)+'"><b>'+t(p.name)+'</b><small>'+t(p.sub)+'</small><ul>'+p.points.map(x=>'<li>'+t(x)+'</li>').join('')+'</ul><small>'+t(p.use)+'</small></button>').join('')+'</div>';
   if(!isM())h+='<div class="sub"><b>'+tf('{0} 整机参数',P.name)+'</b><table class="cmp spec1"><tbody>'+C.productSpecs[P.id].map(r=>'<tr><td>'+t(r[0])+'</td><td>'+t(r[1])+'</td></tr>').join('')+'</tbody></table></div>';
   h+='<p class="quiet">'+t('先选择系列，再选择臂长。双臂系统左右臂为同一型号。')+'</p><h3>'+t('手臂系列')+'</h3><div class="grid">'+famsOf().map(f=>'<button class="choice fam" data-fam="'+f.id+'" aria-pressed="'+(fam.id===f.id)+'"><b>'+t(f.name)+(f.tag?' <span class="rec">'+t(f.tag)+'</span>':'')+'</b><ul>'+f.points.map(p=>'<li>'+t(p)+'</li>').join('')+'</ul><small>'+t(f.use)+'</small></button>').join('')+'</div>';
   h+='<h3>'+tf('臂长（{0}）',t(fam.name))+'</h3><div class="grid g3">'+fam.models.map(nm=>{const x=C.models.find(q=>q.name===nm),j=C.models.indexOf(x);return '<button class="choice" data-k="model" data-j="'+j+'" aria-pressed="'+(V('model')===nm)+'"><b>'+x.reach+(/615|696/.test(nm)?rec():'')+'</b><small>'+nm+'<br>'+tf('负载 {0} · 单臂 {1}',x.payload,x.weight)+'</small></button>'}).join('')+'</div>';}
@@ -126,7 +131,7 @@ function view(){
   const camKey=V('camera')==='D405GA'?'cam_d405':'cam_shw5g';
   const cd=C.cameras[V('camera')],P=prod();
   if(!isM()){const hc=C.headCams[P.id];h+=card(null,t(hc.title),'',null,'body','<table class="cmp spec1"><tbody>'+hc.rows.map(r=>'<tr><td>'+t(r[0])+'</td><td>'+t(r[1])+'</td></tr>').join('')+'</tbody></table>'+(hc.link?'<p class="fine"><a href="'+hc.link[1]+'" target="_blank" rel="noopener">'+t(hc.link[0])+'</a></p>':''));}
-  h+=card(isM()?'camera':'camera:std',t(isM()?'腕部相机套件（双臂）':'腕部相机（双臂，标配）'),isM()?C.notes.camera:C.notes[P.id+'Camera'],th(camKey),'ee',cd?'<div class="sub"><b>'+t(cd.name)+'</b><table class="cmp spec1"><tbody>'+cd.rows.map(r=>'<tr><td>'+t(r[0])+'</td><td>'+t(r[1])+'</td></tr>').join('')+'</tbody></table><p class="fine">'+t(cd.note)+' <a href="'+cd.link[1]+'" target="_blank" rel="noopener">'+t(cd.link[0])+'</a></p>'+(V('camera')==='SHW5G'&&isM()?'<p class="warn">'+t(C.gmslDecoder)+'</p>':'')+'</div>'+gmslBlock():'');
+  h+=card(isM()?'camera':'camera:std',t(isM()?'腕部相机套件（双臂）':'腕部相机套件（双臂，标配）'),isM()?C.notes.camera:C.notes[P.id+'Camera'],th(camKey),'ee',cd?'<div class="sub"><b>'+t(cd.name)+'</b><table class="cmp spec1"><tbody>'+cd.rows.map(r=>'<tr><td>'+t(r[0])+'</td><td>'+t(r[1])+'</td></tr>').join('')+'</tbody></table><p class="fine">'+t(cd.note)+' <a href="'+cd.link[1]+'" target="_blank" rel="noopener">'+t(cd.link[0])+'</a></p>'+(V('camera')==='SHW5G'&&isM()?'<p class="warn">'+t(C.gmslDecoder)+'</p>':'')+'</div>'+gmslBlock():'');
   const ftKey=V('sensorModel').includes('KWR')?'ft_kwr':'ft_lb63';
   h+=card('sensor',t('末端六维力传感器'),C.notes.sensor,th(ftKey,'3D 示意'),'ee',sensorOn()?'<div class="sub"><b>'+t('型号')+'</b>'+seg('sensorModel',null,0)+(V('sensorModel').includes('KWR')?'<p class="warn">'+t(C.sensorStock)+'</p>':'<p class="fine">'+t('LinkTouch 与 Blue-Dot 为同一家公司，现货供应。')+'</p>')+sensorTable()+'</div>':'');
   h+=card('gripper',t('KernelMind Omni-Gripper 夹爪（双臂）'),C.notes.gripper,th('grip'),'ee',off('gripper')?'':'<p class="note8">'+t(C.pinOrient)+'</p>');
@@ -134,6 +139,7 @@ function view(){
  if(step===3&&!isM()){const P=prod(),ci=C.dims[D.compute].values.indexOf(V('compute'));
   h+='<p class="note8">'+t(C.notes[P.id+'Integrated'])+'</p>';
   h+=card('compute',t('计算平台'),C.notes.compute[P.id],null,null,'<table class="cmp"><thead><tr><th>'+t('规格')+'</th>'+C.compute.cols.map((x,i)=>'<th'+(i===ci?' class="on"':'')+'>'+x+'</th>').join('')+'</tr></thead><tbody>'+C.compute.rows.map(r=>'<tr><td>'+t(r[0])+'</td><td'+(ci===0?' class="on"':'')+'>'+t(r[1])+'</td><td'+(ci===1?' class="on"':'')+'>'+t(r[2])+'</td></tr>').join('')+'</tbody></table><p class="fine">'+t(C.compute.foot)+' '+t('资料：')+C.compute.docs.map(d=>'<a href="'+d[1]+'" target="_blank" rel="noopener">'+d[0]+'</a>').join(' · ')+'</p>');
+  if(P.id==='pro')h+=card('teleop',t('VR 遥操作套件')+' <span class="rec">KernelMind Apex</span>',C.notes.teleop,th('tk','3D 模型'),'teleop','<p class="fine">'+t('在 3D 视图中将鼠标移到套件上可打开盒盖，点击可取出套件内容。')+'</p>');
   if(P.id!=='pro'){h+=card('thorax',t('胸部 RGB-D 相机'),P.id==='skye'?C.notes.skyeThorax:C.notes.thorax,null,null);h+=card('dock',t('自动充电桩'),C.notes.dock,null,null);}
  }
  if(step===3&&isM()){
@@ -141,27 +147,29 @@ function view(){
   h+=card('controller',t('控制器模块')+rec(),C.notes.controller,{src:'acc-controller.jpg',cap:'实物图'},'ctrl',miss('controller'));
   h+=card('power',t('电源模块')+rec(),C.notes.power,th('psu')||{src:'acc-power.jpg',cap:'实物图'},'psu',miss('power'));
   h+=card('frame',t('机器人支撑架')+rec(),C.notes.frame,th('frame'),'frame',miss('frame'));
+  if(off('camera'))h+=card('coil',t('GMSL2 相机线'),C.notes.coil,th('coil'),'coil');
   h+=card('base',t('机器人底座'),C.notes.base,th('base'),'base',off('base')?'':'<p class="warn"><b>'+t(C.baseShip[0])+colon()+'</b>'+t(C.baseShip[1])+'<br>'+t(C.baseShip[2])+'</p>');
  }
  if(step===4)h+=(viewer?'<h3>'+t('配置效果图')+'</h3><img class="shot" id="shot" alt="'+t('当前配置的 3D 效果图')+'">':'')+(missing().length?'<div class="warn"><b>'+t('以下官方推荐配件未选配：')+'</b><ul class="misslist">'+missing().map(k=>'<li><b>'+t(C.dims[D[k]].label)+'</b>'+colon()+t(C.missing[k][1])+'</li>').join('')+'</ul><button data-step="3">'+t('返回配件选择')+'</button></div>':'')+'<details open><summary>'+t('询价信息')+'</summary>'+Object.entries(customer).map(([k,v])=>'<label class="field">'+t(k)+(k==='其他需求'?'<textarea data-c="'+k+'" rows="3">'+esc(v)+'</textarea>':'<input data-c="'+k+'" type="'+(k==='套数'?'number':k==='邮箱'?'email':'text')+'" '+(k==='套数'?'min="1" step="1" required':'')+' value="'+esc(v)+'">')+'</label>').join('')+'</details><h3>'+t('配置明细')+'</h3><div id="summary"></div>';
- const next=step<4?'<button class="next" data-step="'+(step+1)+'"'+(step===1&&locked()?' disabled':'')+'>'+t('下一步')+' · '+names[step+1]+'</button>':'<button class="next" id="pdf">'+t('下载配置单 PDF')+'</button><button id="mail">'+t('通过邮件询价')+'</button>';
- body.innerHTML=h+'<div class="actions">'+(step?'<button data-step="'+(step-1)+'">'+t('上一步')+'</button>':'')+next+'</div>'+(step===1&&locked()?'<p class="block">'+t('请先勾选上方的内走线风险确认，才能继续下一步。')+'</p>':'')+(step===4?'<p class="quiet">'+t('邮件询价会打开邮件草稿。请附上下载的 PDF 和定制资料，再发送给 Gento。')+' '+t('邮箱')+colon()+'<a href="mailto:dylanli@gentorobotics.ai">dylanli@gentorobotics.ai</a></p>':'');
+ const nx=step===0?2:step+1,pv=step===2?0:step-1;const next=step<4?'<button class="next" data-step="'+nx+'"'+(step===2&&locked()?' disabled':'')+'>'+t('下一步')+' · '+names[nx]+'</button>':'<button class="next" id="pdf">'+t('下载配置单 PDF')+'</button><button id="mail">'+t('通过邮件询价')+'</button>';
+ body.innerHTML=h+'<div class="actions">'+(step?'<button data-step="'+pv+'">'+t('上一步')+'</button>':'<button data-pick="1">'+t('上一步')+'</button>')+next+'</div>'+(step===2&&locked()?'<p class="block">'+t('请先勾选上方的内走线风险确认，才能继续下一步。')+'</p>':'')+(step===4?'<p class="quiet">'+t('邮件询价会打开邮件草稿。请附上下载的 PDF 和定制资料，再发送给 Gento。')+' '+t('邮箱')+colon()+'<a href="mailto:dylanli@gentorobotics.ai">dylanli@gentorobotics.ai</a></p>':'');
  if(step===4){summaryView();if(viewer)setTimeout(()=>{const s=document.getElementById('shot');if(s)s.src=viewer.snapshot(1200,800)},400)}
 }
 function summaryView(){document.getElementById('summary').innerHTML=rows().filter(([k])=>k!=='配置单号'&&k!=='配置编号').map(([k,v])=>'<div class="line"><span>'+t(k)+'</span><b>'+esc(v)+'</b></div>').join('')}
 function valid(){if(locked()){step=2;view();document.getElementById('ack').focus();return false}return [...document.querySelectorAll('input[data-c]')].every(x=>x.reportValidity())}
 function setLang(l){if(l===lang)return;lang=l;try{localStorage.setItem('gento-lang',l)}catch(e){}staticText();chipsHTML();if(viewer)viewer.setHoverInfo(hoverInfo());view()}
-const FOCUS_OF={gmsl:'cable',camera:'ee',sensor:'ee',sensorModel:'ee',gripper:'ee',controller:'ctrl',power:'psu',frame:'frame',base:'base'};
+const FOCUS_OF={teleop:'teleop',coil:'coil',gmsl:'cable',camera:'ee',sensor:'ee',sensorModel:'ee',gripper:'ee',controller:'ctrl',power:'psu',frame:'frame',base:'base'};
 document.addEventListener('click',e=>{
  const lb=e.target.closest('[data-lang]');if(lb){setLang(lb.dataset.lang);return}
  const hb=e.target.closest('[data-help]');if(hb){const x=document.getElementById('tip-'+hb.dataset.help);x.hidden=!x.hidden;hb.setAttribute('aria-expanded',!x.hidden);return}
  const b=e.target.closest('button');if(!b||b.disabled)return;
  if(b.dataset.chip!==undefined){chipOn=+b.dataset.chip;viewer&&viewer.focus(CHIPS[chipOn][1]);document.querySelectorAll('[data-chip]').forEach(x=>x.classList.toggle('on',x===b));return}
  if(b.dataset.focus){if(viewer){viewer.focus(b.dataset.focus);const v=document.getElementById('view'),r=v.getBoundingClientRect(),hd=(document.querySelector('header')||{}).offsetHeight||0;if(r.top<hd||r.bottom>innerHeight)scrollTo({top:scrollY+r.top-hd-8,behavior:'smooth'})}return}
- if(b.dataset.step!==undefined){const s=+b.dataset.step;if(s>1&&locked()){step=1;view();return}step=s;view();if(viewer&&step===4)viewer.focus('all');if(viewer&&step===0)viewer.focus('arms');if(viewer&&step===3)viewer.focus('all');return}
- if(b.dataset.prod!==undefined){const P=C.products[+b.dataset.prod];if(P.id!==prod().id){changed();setV('product',C.dims[D.product].values[+b.dataset.prod]);if(!P.models.includes(V('model')))setV('model',P.models[0]);if(!isM()&&V('camera')!=='SHW5G'&&V('camera')!=='D405GA'){setV('camera','SHW5G');if(off('gmsl'))setV('gmsl','GMSL2 外走线')}if(P.id==='luna')setV('color','燕麦色');else if(P.id==='pro'||P.id==='skye'||V('color')==='燕麦色')setV('color','天机白');chipsHTML();view();}return}
+ if(b.dataset.step!==undefined){let s=+b.dataset.step;if(s===1)s=2;if(s>2&&locked()){step=2;view();return}step=s;view();if(viewer&&step===4)viewer.focus('all');if(viewer&&step===0)viewer.focus('arms');if(viewer&&step===3)viewer.focus('all');return}
+ if(b.dataset.pick){picked=false;view();scrollTo(0,0);return}
+ if(b.dataset.prod!==undefined){const P=C.products[+b.dataset.prod];if(P.id!==prod().id){changed();setV('product',C.dims[D.product].values[+b.dataset.prod]);if(!P.models.includes(V('model')))setV('model',P.models[0]);if(!isM()&&V('camera')!=='SHW5G'&&V('camera')!=='D405GA')setV('camera','SHW5G');if(!isM()){setV('gmsl','不需要');ack=false}else if(V('camera')==='SHW5G'&&off('gmsl'))setV('gmsl','GMSL2 外走线');if(!isM()||!off('camera'))setV('coil','不选配');if(P.id==='luna')setV('color','燕麦色');else if(P.id==='pro'||P.id==='skye'||V('color')==='燕麦色')setV('color','天机白');chipsHTML();}picked=true;step=0;view();scrollTo(0,0);return}
  if(b.dataset.fam){const f=C.families.find(x=>x.id===b.dataset.fam);if(!f.models.includes(V('model'))){changed();setV('model',f.models[0]);}view();if(viewer)setTimeout(()=>viewer.focus('arms'),400);return}
- if(b.dataset.k){changed();const k=b.dataset.k;setV(k,C.dims[D[k]].values[+b.dataset.j]);if(k==='gmsl')ack=false;if(k==='camera'){if(V('camera')==='SHW5G'){if(off('gmsl'))setV('gmsl','GMSL2 外走线')}else{setV('gmsl','不需要');ack=false}}view();
+ if(b.dataset.k){changed();const k=b.dataset.k;setV(k,C.dims[D[k]].values[+b.dataset.j]);if(k==='gmsl')ack=false;if(k==='camera'){if(V('camera')==='SHW5G'&&isM()){if(off('gmsl'))setV('gmsl','GMSL2 外走线')}else{setV('gmsl','不需要');ack=false}if(!off('camera'))setV('coil','不选配')}view();
   const f=FOCUS_OF[k];if(viewer&&f&&!off(k==='sensorModel'?'sensor':k))setTimeout(()=>viewer.focus(f),60);if(k==='model'&&viewer)setTimeout(()=>viewer.focus('arms'),400);return}
  if(b.id==='pdf'&&valid())downloadPdf();
  else if(b.id==='mail'&&valid())downloadPdf().then(()=>{location.href='mailto:dylanli@gentorobotics.ai?subject='+encodeURIComponent(t('Marvin 配置询价')+' '+ref+' V'+revision)+'&body='+encodeURIComponent(rows().map(([k,v])=>t(k)+(lang==='en'?': ':'　')+v).join('\n'))});

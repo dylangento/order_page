@@ -25,12 +25,20 @@ def pack(parts, out, extra=None):
     for part in parts:
         name, tris, cols, mats, cell, crease = part[:6]; aopt = part[6] if len(part) > 6 else None
         cm = np.concatenate([cols, mats[:, None] / 7.0], 1)  # keep mat id through clustering
+        uv = (aopt or {}).get('uv'); tex = (aopt or {}).get('tex')
+        if uv is not None:   # textured faces: per-corner 12-bit UVs (1..4095), 0 = untextured; kept exact through clustering
+            uq = np.where(np.isnan(uv), 0, 1 + np.round(np.clip(np.nan_to_num(uv), 0, 1) * 4094)).reshape(-1, 2)
+            cm = np.concatenate([np.repeat(cm, 3, 0), uq / 31.0], 1)
         pos, col, f = cluster(tris, cm, cell)
-        f, nfill = fill_small_holes(pos, f)
+        f, nfill = (f, 0) if (aopt or {}).get('nofill') else fill_small_holes(pos, f)
         P, C, N, F = normals_crease(pos, col, f, crease)
-        if aopt is not None:   # bake ambient occlusion into the vertex colour (shell: colour channel = AO factor)
+        # faces wound against their own smoothed normals render as back faces (dark flecks): turn them round
+        fn_ = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]); bad = np.einsum('ij,ij->i', fn_, N[F].sum(1)) < 0
+        F = F.copy(); F[bad] = F[bad][:, [0, 2, 1]]
+        if bad.any(): print('  %s: %d faces re-wound to match normals' % (name, int(bad.sum())))
+        if aopt is not None and uv is None:   # bake ambient occlusion into the vertex colour (shell: colour channel = AO factor)
             from ao import bake
-            occl = bake(P, N, aopt.get('tris', tris), **{k: v for k, v in aopt.items() if k != 'tris'})
+            occl = bake(P, N, aopt.get('tris', tris), **{k: v for k, v in aopt.items() if k not in ('tris', 'nofill', 'uv', 'tex')})
             shell = np.round(C[:, 3] * 7) == SHELL
             C = C.copy(); C[shell, :3] = occl[shell, None]; C[~shell, :3] *= (occl[~shell] ** (1 / 2.2))[:, None]
             print(f'  {name}: AO mean {occl.mean():.3f} min {occl.min():.2f}')
@@ -39,13 +47,17 @@ def pack(parts, out, extra=None):
         qn = np.round(np.clip(N, -1, 1) * 127).astype(np.int8).view(np.uint8).reshape(-1, 3)
         qm = np.round(C[:, 3] * 7).astype(np.uint8)[:, None]
         qc = np.round(np.clip(C[:, :3], 0, 1) * 255).astype(np.uint8)
-        vb = np.concatenate([qp, qn, qm, qc, np.zeros((len(P), 3), np.uint8)], 1).tobytes()
+        if uv is not None:
+            uu, vv = [np.round(C[:, k] * 31).astype(np.int64) for k in (4, 5)]
+            qt = np.stack([uu & 255, (uu >> 8) | ((vv & 15) << 4), vv >> 4], 1).astype(np.uint8)
+        else: qt = np.zeros((len(P), 3), np.uint8)
+        vb = np.concatenate([qp, qn, qm, qc, qt], 1).tobytes()
         idx32 = len(P) > 65535
         ib = F.astype(np.uint32 if idx32 else np.uint16).tobytes()
         pad = lambda b: b + b'\0' * ((-len(b)) % 4)
         vb, ib = pad(vb), pad(ib)
         meta.append(dict(name=name, vcount=len(P), icount=int(F.size), voff=off, ioff=off + len(vb), idx32=idx32,
-                         lo=[round(float(x), 6) for x in lo], ext=[round(float(x), 6) for x in ext]))
+                         lo=[round(float(x), 6) for x in lo], ext=[round(float(x), 6) for x in ext], **({'tex': tex} if tex else {})))
         blobs += [vb, ib]; off += len(vb) + len(ib)
         print(f'  {name}: {len(tris)} -> {len(F)} tris (+{nfill} hole fills), {round((len(vb) + len(ib)) / 1024)} KB')
     open(out + '.bin', 'wb').write(gzip.compress(b''.join(blobs), 9))
@@ -255,6 +267,296 @@ def arm_route(a, side, M, Wb, arm_tris):
                 tail=[r5(p) for p in tail[::2]] + ([r5(tail[-1])] if (len(tail) - 1) % 2 else []), tailConn=[r5(mpB), r5(axB), r5(fwd)],
                 itail=[r5(p) for p in itail[::2]] + ([r5(itail[-1])] if (len(itail) - 1) % 2 else []), itailConn=[r5(mpI), r5(axI), r5(fwd)])
 
+def bisect(t, lim):
+    """split triangles at their longest edge until every edge is shorter than lim"""
+    done = []
+    for _ in range(14):
+        e = np.stack([np.linalg.norm(t[:, (i + 1) % 3] - t[:, i], axis=1) for i in range(3)], 1)
+        big = e.max(1) > lim
+        done.append(t[~big]); t = t[big]
+        if not len(t): break
+        k = e[big].argmax(1); a = t[np.arange(len(t)), k]; b = t[np.arange(len(t)), (k + 1) % 3]; c = t[np.arange(len(t)), (k + 2) % 3]; m = (a + b) / 2
+        t = np.concatenate([np.stack([a, m, c], 1), np.stack([m, b, c], 1)])
+    done.append(t); return np.concatenate(done)
+
+def subdiv(t, k):
+    """4-way midpoint split, k times"""
+    for _ in range(k):
+        a, b, c = t[:, 0], t[:, 1], t[:, 2]; ab, bc, ca = (a + b) / 2, (b + c) / 2, (c + a) / 2
+        t = np.concatenate([np.stack(x, 1) for x in ((a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca))])
+    return t
+
+# ---------------- Marvin Pro and Gento Luna bodies (docs GLBs, coloured from the product sheets) ----------------
+PRO_STL = '/home/claude/prorar/Marvin_Stand_M6_2026.4.8/meshes/ZJ_Robot_link.STL'   # Drive: Marvin-Pro-M6_URDF_wGripper&FTSensor
+
+def ray_hit(o, d, tri):
+    """first hit distance of rays o + s*d against triangles (Moller-Trumbore, brute force over a small candidate set)"""
+    v0, e1, e2 = tri[:, 0], tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
+    out = np.full(len(o), np.nan)
+    for i in range(len(o)):
+        p = np.cross(d[i], e2); det = np.einsum('ij,ij->i', e1, p); ok = np.abs(det) > 1e-14
+        inv = np.where(ok, 1 / np.where(ok, det, 1), 0); tv = o[i] - v0
+        u = np.einsum('ij,ij->i', tv, p) * inv; q = np.cross(tv, e1)
+        v = (q @ d[i]) * inv; s_ = np.einsum('ij,ij->i', e2, q) * inv
+        m = ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (s_ > 0)
+        if m.any(): out[i] = s_[m].min()
+    return out
+
+def chest_logo(tris, width=0.064, zc=1.118, px=0.0003):
+    """Gento logo (logo.svg rasterised to logo_mask.png) laid onto the chest front (-y) as thin raised quads"""
+    from PIL import Image
+    im = Image.open('/home/claude/logo_mask.png').convert('L'); W, H = im.size
+    nw = int(width / px); nh = max(1, int(round(nw * H / W)))
+    a = np.array(im.resize((nw, nh), Image.LANCZOS)) > 110
+    c = tris.mean(1); near = (np.abs(c[:, 0]) < width * 0.7) & (np.abs(c[:, 2] - zc) < 0.03) & (c[:, 1] < 0)
+    cand = tris[near]
+    xs = (np.arange(nw + 1) - nw / 2) * px; zs = zc + (nh / 2 - np.arange(nh + 1)) * px
+    X, Z = np.meshgrid(xs, zs); o = np.stack([X.ravel(), np.full(X.size, -0.3), Z.ravel()], 1)
+    d = np.tile([0.0, 1.0, 0.0], (len(o), 1))
+    s_ = ray_hit(o, d, cand); Y = (o[:, 1] + s_).reshape(X.shape) - 0.00025   # hover just above the shell
+    out = []
+    for j in range(nh):
+        for i in range(nw):
+            if not a[j, i]: continue
+            P = [np.array([xs[ii], Y[jj, ii], zs[jj]]) for ii, jj in ((i, j + 1), (i + 1, j + 1), (i + 1, j), (i, j))]
+            if any(np.isnan(p[1]) for p in P): continue
+            out += [[P[0], P[2], P[1]], [P[0], P[3], P[2]]]
+    return np.array(out)
+
+def pro_body():
+    from orient import components, orient, outward, hidden
+    D = '/home/claude/gd/static/models/'
+    WP = T((0, 0, 0.082), rpy(0, 0, math.pi / 2))
+    t = stl(PRO_STL); t = np.stack([t[..., 1], -t[..., 0], t[..., 2]], -1)   # STL frame -> docs base_link frame (face toward -y)
+    pos, _, f = cluster(t, np.ones((len(t), 4)), 0.00002); f, nflip, patch = orient(pos, f, majority=True)
+    fl = outward(pos[f], patch, (-0.2, -0.2, 0.9), (0.2, 0.2, 1.31)); f[fl] = f[fl][:, [0, 2, 1]]
+    print('pro: winding fixes', nflip, 'inward patches flipped', int(fl.sum()))
+    hid = hidden(pos[f], (-0.13, -0.13, 0.97), (0.13, 0.13, 1.31)) | hidden(pos[f], (0.12, -0.08, 1.0), (0.2, 0.08, 1.2)) | hidden(pos[f], (-0.2, -0.08, 1.0), (-0.12, 0.08, 1.2)); f = f[~hid]; print('pro: hidden tris dropped', int(hid.sum()))
+    t = pos[f]; lab = components(len(pos), f)
+    n_ = np.bincount(lab); c = t.mean(1)
+    lo = np.full((lab.max() + 1, 3), 9.0); hi = np.full((lab.max() + 1, 3), -9.0)
+    np.minimum.at(lo, lab, t.min(1)); np.maximum.at(hi, lab, t.max(1))
+    mat = np.full(len(t), SHELL); col = np.ones((len(t), 3))
+    def put(m, mt, h): mat[m] = mt; col[m] = srgb(h)
+    L = lo[lab]; Hh = hi[lab]
+    # head: biggest piece is the white shell; side grilles grey; slot, lenses and bezels black
+    headc = np.where(lo[:, 2] > 1.17)[0]; shell_head = headc[np.argmax(n_[headc])]
+    head = (L[:, 2] > 1.17) & (lab != shell_head)
+    put(head, BLACK, '#0c0d0e')
+    put(head & (np.minimum(np.abs(L[:, 0]), np.abs(Hh[:, 0])) > 0.055), PAINT, '#a6a9ac')
+    put(head & (Hh[:, 2] < 1.21), SHELL, '#ffffff')                       # neck adaptor under the head
+    # torso + column are one piece: the column below the 0.9795 m seam is brushed metal
+    torso = np.argmax(n_)
+    put((lab == torso) & (t[:, :, 2].max(1) < 0.9797), STEEL, '#b3b7bb')
+    put((Hh[:, 2] < 0.9797) & (L[:, 2] > 0.012) & (np.abs(Hh[:, 0]) < 0.06) & (lab != torso), STEEL, '#b3b7bb')
+    small_back = (L[:, 2] > 0.98) & (Hh[:, 2] < 1.2) & (lab != torso) & (n_[lab] < 2000); put(small_back, PAINT, '#9a9da0')
+    keep = t[:, :, 2].max(1) >= 0.9797            # STL only above the torso seam; column/base/box come from the docs model
+    t, col, mat = t[keep], col[keep], mat[keep]
+    logo = chest_logo(t[(lab[keep] == torso)])
+    tris = np.concatenate([t, logo]); cols = np.concatenate([col, np.tile(srgb('#a9acaf'), (len(logo), 1))])
+    mats = np.concatenate([mat, np.full(len(logo), PAINT)])
+    print('pro: stl', len(t), 'logo', len(logo))
+    return ('pro_body', apply(WP, tris), cols, mats, 0.00002, 70, {'despeckle': True})
+
+def pro_base():
+    # docs base_link (docs.gentorobotics.ai 3D model preview): square plate, levelling feet, slotted column, control box
+    WP = T((0, 0, 0.082), rpy(0, 0, math.pi / 2))
+    g = read_glb('/home/claude/gd/static/models/marvin-pro-696-gripper/meshes/base_link.glb')[0].astype(float)
+    g = g[g[:, :, 2].max(1) <= 0.9815]; c = g.mean(1)
+    mat = np.full(len(g), STEEL); col = np.tile(srgb('#c2c5c8'), (len(g), 1))
+    colm = (np.abs(c[:, 0]) < 0.06) & (np.abs(c[:, 1]) < 0.06) & (c[:, 2] > 0.1); col[colm] = srgb('#b3b7bb')
+    box = (c[:, 2] > 0.017) & (c[:, 1] > 0.12); col[box] = srgb('#c4c7ca')
+    # casters black, levelling feet stay metal: decide per connected piece, not per triangle position
+    from orient import components
+    pos_, _, f_ = cluster(g, np.ones((len(g), 4)), 0.00002); lab = components(len(pos_), f_)
+    g = pos_[f_]; c = g.mean(1); mat = np.full(len(g), STEEL); col = np.tile(srgb('#c2c5c8'), (len(g), 1))
+    colm = (np.abs(c[:, 0]) < 0.06) & (np.abs(c[:, 1]) < 0.06) & (c[:, 2] > 0.1); col[colm] = srgb('#b3b7bb')
+    box = (c[:, 2] > 0.017) & (c[:, 1] > 0.12); col[box] = srgb('#c4c7ca')
+    zmax = np.full(lab.max() + 1, -9.0); np.maximum.at(zmax, lab, g[:, :, 2].max(1))
+    caster = zmax[lab] < 0.0; mat[caster] = PLASTIC; col[caster] = srgb('#1c1d1f')
+    foot = (np.hypot(np.abs(c[:, 0]) - 0.327, np.abs(c[:, 1]) - 0.327) < 0.05) & ~caster
+    rod = foot & (np.hypot(np.abs(c[:, 0]) - 0.327, np.abs(c[:, 1]) - 0.327) < 0.009) & (c[:, 2] > -0.06); col[rod] = srgb('#3a3c3f')
+    return ('pro_base', apply(WP, g), col, mat, 0.00002, 32, {})
+
+SKYE_LIFT = 0.5   # lifting column raised 0.5 m for display (range 0-0.9 m)
+
+def skye_links(v='696'):
+    """Skye V4 body links (no arms) in world, lifting column raised; returns [(name, tris)]"""
+    from pack import urdf_fk
+    D = '/home/claude/gd/static/models/skye/'; L = D + 'skye-%s.urdf' % v
+    FK = urdf_fk(L, {}); R_ = ET.parse(L).getroot()
+    par = {j.find('child').get('link'): j.find('parent').get('link') for j in R_.findall('joint')}
+    def lifted(n):
+        while n in par:
+            if n == 'waist_Link1_prismatic': return True
+            n = par[n]
+        return False
+    out = []
+    for l in R_.findall('link'):
+        nm = l.get('name'); m = l.find('visual/geometry/mesh')
+        if m is None or nm.startswith('Arm_'): continue
+        g = read_glb(D + m.get('filename'))[0].astype(float)
+        o = l.find('visual/origin')
+        if o is not None: g = apply(T([float(x) for x in o.get('xyz', '0 0 0').split()], rpy(*[float(x) for x in o.get('rpy', '0 0 0').split()])), g)
+        g = apply(FK[nm], g)
+        if lifted(nm): g = g + [0, 0, SKYE_LIFT]
+        out.append((nm, g))
+    return out
+
+def logo_front_x(tris, yc, zc, width=0.06, px=0.0003, col='#a9acaf', img='/home/claude/logo_mask.png'):
+    """Gento logo laid onto a surface that faces +x (rays cast from the front)"""
+    from PIL import Image
+    im = Image.open(img).convert('L'); W, H = im.size
+    nw = int(width / px); nh = max(1, int(round(nw * H / W)))
+    a = np.array(im.resize((nw, nh), Image.LANCZOS)) > 110
+    c = tris.mean(1); cand = tris[(np.abs(c[:, 1] - yc) < width * 0.7) & (np.abs(c[:, 2] - zc) < 0.03)]
+    ys = yc + (np.arange(nw + 1) - nw / 2) * px; zs = zc + (nh / 2 - np.arange(nh + 1)) * px
+    Y, Z = np.meshgrid(ys, zs); o = np.stack([np.full(Y.size, 1.5), Y.ravel(), Z.ravel()], 1)
+    s_ = ray_hit(o, np.tile([-1.0, 0, 0], (len(o), 1)), cand); X = (o[:, 0] - s_).reshape(Y.shape) + 0.00025
+    out = []
+    for j in range(nh):
+        for i in range(nw):
+            if not a[j, i]: continue
+            P = [np.array([X[jj, ii], ys[ii], zs[jj]]) for ii, jj in ((i, j + 1), (i + 1, j + 1), (i + 1, j), (i, j))]
+            if any(np.isnan(p[0]) for p in P): continue
+            out += [[P[0], P[1], P[2]], [P[0], P[2], P[3]]]
+    return np.array(out)
+
+def skye_body(v='696'):
+    from orient import orient
+    BLUE = '#5b79c9'; DARK = '#1f2022'
+    tris = []; cols = []; mats = []; grp = []; chest = None
+    import os
+    for nm, g in skye_links(v):
+        if os.environ.get('SKYE_ONLY') and nm not in os.environ['SKYE_ONLY'].split(','): continue
+        hp, _, hf = cluster(g, np.ones((len(g), 4)), 0.00002)
+        if nm in ('Waist_Link3', 'Head_Link2', 'Head_Link1'):
+            from orient import drop_folds
+            hf, nd = drop_folds(hp, hf); hf, _ = fill_small_holes(hp, hf); print(nm, 'folded faces dropped', nd)
+        hf, _, patch = orient(hp, hf, majority=True)   # consistent winding
+        if nm in ('Waist_Link3', 'Head_Link2', 'Head_Link1', 'base_link', 'waist_Link2'):
+            from orient import outward
+            lo_, hi_ = hp.min(0) + 0.003, hp.max(0) - 0.003
+            fl = outward(hp[hf], patch, lo_, hi_); hf[fl] = hf[fl][:, [0, 2, 1]]
+            if nm in ('Waist_Link3', 'Head_Link2'):
+                fl = outward(hp[hf], np.arange(len(hf)), lo_, hi_, h=0.0012); hf[fl] = hf[fl][:, [0, 2, 1]]; print(nm, 'single-face flips', int(fl.sum()))
+        if nm in ('Head_Link1', 'Head_Link2'):          # decimated head: smooth out slivers and dents (Taubin keeps the size)
+            from orient import taubin
+            from orient import drop_folds
+            hf, _ = drop_folds(hp, hf); hf, _ = fill_small_holes(hp, hf, max_len=40, max_perim=0.06)
+            g2 = bisect(hp[hf], 0.006)                                   # split long slivers so smoothing has vertices to work with
+            hp, _, hf = cluster(g2, np.ones((len(g2), 4)), 0.00002); hf, _, _ = orient(hp, hf, majority=True)
+            hp = taubin(hp, hf, it=30, feature_deg=181, smooth_border=True)                  # smooth everything except open edges
+        g = hp[hf]
+        if nm == 'Head_Link2':
+            g = split_plane(split_plane(split_plane(subdiv(g, 1), 1, 0.066), 1, -0.066), 2, 1.667)
+        if nm == 'Waist_Link3':
+            from orient import hidden
+            g = g[~hidden(g, g.reshape(-1, 3).min(0) + 0.004, g.reshape(-1, 3).max(0) - 0.004)]   # inner walls poking through the shell
+            from orient import agree_neighbours
+            c0 = g.mean(1); g, nf = agree_neighbours(g, 0.006, -0.3, sel=(c0[:, 2] > 1.16)); print('skye chest: neighbour flips', nf)
+            g = split_plane(subdiv(g, 1), 2, 1.1545)
+        c = g.mean(1); n = np.cross(g[:, 1] - g[:, 0], g[:, 2] - g[:, 0]); n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-20
+        m = np.full(len(g), PAINT); col = np.tile(srgb(DARK), (len(g), 1))
+        def put(k, mt, h): m[k] = mt; col[k] = srgb(h)
+        if nm == 'base_link':
+            put(c[:, 2] < 0.40, PAINT, '#45474a'); put(c[:, 2] >= 0.40, PAINT, '#27282b')
+        elif 'wheel_Link2' in nm: put(slice(None), PLASTIC, '#17181a')
+        elif 'wheel_Link1' in nm: put(slice(None), PAINT, '#2b2c2e')
+        elif nm in ('waist_Link1_prismatic', 'waist_Link2'): put(slice(None), PAINT, DARK)
+        elif nm == 'Waist_Link3':
+            up = c[:, 2] > 1.1545; m[up] = SHELL; col[up] = 1.0                      # white chest, black belly
+            ax = np.hypot(c[:, 0] - 0.1841, c[:, 2] - (0.785 + SKYE_LIFT))
+            put((np.abs(c[:, 1]) > 0.128) & (ax < 0.14), PAINT, '#2a2b2d')   # flat side plates round the shoulders (dark in the product photos)
+            chest = g[up]
+        elif nm == 'Head_Link1': put(slice(None), PAINT, BLUE)
+        elif nm == 'Head_Link2':
+            put(slice(None), PAINT, BLUE)
+            from panel import face_mask
+            g, fc, fb = face_mask(g, 0.0695, 1.482, 1.673, 0.033, xmin=0.262, walls=True)
+            m = np.full(len(g), PAINT); col = np.tile(srgb(BLUE), (len(g), 1))
+            m[fc] = BLACK; col[fc] = srgb('#1a1b1e'); col[fb] = srgb('#060607'); print('skye face tris', int(fc.sum()))
+        else: put(slice(None), BLACK, '#121314')                                      # cameras, LiDARs, IMU
+        tris.append(g); cols.append(col); mats.append(m); grp.append(np.full(len(g), 2 if nm.startswith('Head') else 1 if nm in ('waist_Link2', 'Waist_Link3', 'Waist_Depth Carema_Link') else 0))
+    # other parts' faces that poke through the decimated white chest shell show as dark flecks: drop those inside it
+    from orient import inside_of
+    wi = [i for i, (nm, _) in enumerate(skye_links(v)) if nm == 'Waist_Link3']
+    if chest is not None:
+        shell = np.concatenate([tris[k] for k in range(len(tris)) if mats[k].size and np.any(mats[k] == SHELL)])
+        for k in range(len(tris)):
+            if np.any(mats[k] == SHELL): continue
+            c_ = tris[k].mean(1); inn = inside_of(shell, c_) if len(c_) else np.zeros(0, bool)
+            if inn.any(): print('skye: dropped', int(inn.sum()), 'faces inside the chest from part', k)
+            keep = ~inn; tris[k] = tris[k][keep]; cols[k] = cols[k][keep]; mats[k] = mats[k][keep]; grp[k] = grp[k][keep]
+    if chest is not None:
+        lg = logo_front_x(chest, 0.0, 1.335, width=0.07)
+        tris.append(lg); cols.append(np.tile(srgb('#a9acaf'), (len(lg), 1))); mats.append(np.full(len(lg), PAINT)); grp.append(np.ones(len(lg), int))
+    global SKYE_GRP; SKYE_GRP = np.concatenate(grp)
+    return ('skye_body', np.concatenate(tris), np.concatenate(cols), np.concatenate(mats), 0.00002, 60, {'despeckle': True})
+
+def split_parts(part, grp, names):
+    # one part per group so each gets its own 16-bit quantisation box (over a 1.7 m robot tiny slivers flip over)
+    name, t, c, m, cell, cr, ao = part
+    return [(nm, t[grp == k], c[grp == k], m[grp == k], cell, cr, dict(ao, tris=t)) for k, nm in enumerate(names) if np.any(grp == k)]
+
+def skye_split(part):
+    return split_parts(part, SKYE_GRP, ['skye_base', 'skye_body', 'skye_head'])
+
+def build_bodies():
+    from glb import read_glb
+    import xml.etree.ElementTree as ET
+    from pack import urdf_fk
+    D = '/home/claude/gd/static/models/'
+    pro = pro_body(); prob = pro_base()
+    # ---- Gento Luna (V3, 615 body; arms come from the Lite arm files)
+    L = D + 'luna/luna-615.urdf'; FK = urdf_fk(L, {}); R_ = ET.parse(L).getroot()
+    tris = []; cols = []; mats = []; grp = []
+    skip = ('Link', 'TCP', 'arm_')
+    for l in R_.findall('link'):
+        nm = l.get('name'); m = l.find('visual/geometry/mesh')
+        if m is None or nm.startswith(skip): continue
+        g = read_glb(D + 'luna/' + m.get('filename'))[0].astype(float)
+        o = l.find('visual/origin')
+        if o is not None: g = apply(T([float(x) for x in o.get('xyz', '0 0 0').split()], rpy(*[float(x) for x in o.get('rpy', '0 0 0').split()])), g)
+        g = apply(FK[nm], g)
+        from orient import orient as _ori
+        hp, _, hf = cluster(g, np.ones((len(g), 4)), 0.00002); hf, _, _ = _ori(hp, hf); g = hp[hf]; gc = g.mean(1)   # decimated meshes: consistent winding
+        gm = np.full(len(g), SHELL); gcol = np.ones((len(g), 3))
+        if 'wheel_Link_2' in nm: gm[:] = PLASTIC; gcol[:] = srgb('#1a1b1d')
+        elif 'wheel_Link_1' in nm: gm[:] = PAINT; gcol[:] = srgb('#3b3d40')
+        elif nm in ('ZLD_Link', 'YLD_Link', 'XJ_Link', 'IMU_Link') or nm.startswith('C') and nm[1:2].isdigit(): gm[:] = PLASTIC; gcol[:] = srgb('#1c1d1f')
+        elif nm == 'base_Link':
+            low = gc[:, 2] < 0.13; gm[low] = PLASTIC; gcol[low] = srgb('#232426')
+        elif nm == 'Head_J2_Link':
+            # black glass only on the flat face panel; the forehead bulge above it (z > 1.672) stays shell colour
+            from orient import orient
+            g = split_plane(split_plane(split_plane(subdiv(g, 2), 2, 1.700), 1, 0.0745), 1, -0.0745)   # conforming 4-way split: finer colour edges, no cracks
+            hp, _, hf = cluster(g, np.ones((len(g), 4)), 0.00002); hf, nfl, _ = orient(hp, hf); g = hp[hf]   # decimated mesh: fix flipped faces
+            print('luna head: winding fixes', nfl)
+            from orient import agree_neighbours
+            g, nf2 = agree_neighbours(g, 0.005, -0.3); print('luna head: neighbour flips', nf2)
+            gc = g.mean(1); gm = np.full(len(g), SHELL); gcol = np.ones((len(g), 3))
+            gn = np.cross(g[:, 1] - g[:, 0], g[:, 2] - g[:, 0]); gn /= np.linalg.norm(gn, axis=1, keepdims=True) + 1e-20
+            # face: colour the URDF mesh itself (shape untouched): cut exactly along the face outline, black glass inside
+            from panel import face_mask
+            g, fc, fb = face_mask(g, 0.068, 1.517, 1.697, 0.036, xmin=0.17)
+            gm = np.full(len(g), SHELL); gcol = np.ones((len(g), 3))
+            gm[fc] = BLACK; gcol[fc] = srgb('#1d1e21'); gcol[fb] = srgb('#060607')
+            print('luna face tris', int(fc.sum()))
+        elif nm == 'Head_J1_Link': gm[:] = PAINT; gcol[:] = srgb('#c9c2b4')
+        elif nm == 'Gento Luna_Leg_J6_Link':     # chest RGB-D camera: black stadium window under the chest
+            from panel import face_mask
+            cz_ = g.mean(1); near_ = (cz_[:, 2] > 1.10) & (cz_[:, 2] < 1.19) & (cz_[:, 0] > 0.15)
+            g = np.concatenate([g[~near_], bisect(g[near_], 0.002)])            # fine enough that the window outline is cut cleanly
+            g, fc, fb = face_mask(g, 0.046, 1.131, 1.160, 0.0145, xmin=0.185, walls='all')
+            gm = np.full(len(g), SHELL); gcol = np.ones((len(g), 3)); gm[fc] = BLACK; gcol[fc] = srgb('#141518'); print('luna chest window tris', int(fc.sum()))
+        elif nm == 'Gento Luna_Leg_J5_Link':     # Gento logo on the front of the waist joint
+            lg = logo_front_x(g, 0.0, 0.925, width=0.03, px=0.0002, img='/home/claude/logo_mark.png')
+            g = np.concatenate([g, lg]); gm = np.concatenate([gm, np.full(len(lg), PAINT)]); gcol = np.concatenate([gcol, np.tile(srgb('#f6f3ec'), (len(lg), 1))]); print('luna waist logo', len(lg))
+        tris.append(g); cols.append(gcol); mats.append(gm); grp.append(np.full(len(g), 2 if nm.startswith('Head') else 1 if g[:, :, 2].max() > 1.0 else 0))
+    luna = ('luna_body', np.concatenate(tris), np.concatenate(cols), np.concatenate(mats), 0.00002, 60, {'despeckle': True})
+    pack([pro, prob], OUT + 'pro'); pack(split_parts(luna, np.concatenate(grp), ['luna_base', 'luna_body', 'luna_head']), OUT + 'luna'); pack(list(skye_split(skye_body())), OUT + 'skye')
+
 def build_arm(aid):
     a = ARMS[aid]; parts = []; extra = {}
     for side in 'LR':
@@ -286,10 +588,23 @@ def build_common():
     col_m = (r < 0.075) & (c[:, 2] > 0.105) & (c[:, 2] < 1.0)
     col[col_m] = srgb('#55585b')
     top = (r < 0.075) & (c[:, 2] >= 1.0); mat[top] = ALU; col[top] = srgb('#d0d3d5')
-    knob = (r > 0.4) & (c[:, 2] > 0.115); mat[knob] = PLASTIC; col[knob] = srgb('#141517')
-    low = c[:, 2] < 0.055
-    pad_ = low & (r > 0.44); mat[pad_] = CHROME; col[pad_] = srgb('#d6d8da')
-    cast = low & (r <= 0.44); mat[cast] = PLASTIC; col[cast] = srgb('#2a2b2d')
+    # feet: decide per connected piece so a levelling foot never picks up caster black (and the other way round)
+    from orient import components
+    pos_, _, f_ = cluster(b, np.ones((len(b), 4)), 0.00002); lab = components(len(pos_), f_)
+    keep_col = {}; cc = pos_[f_].mean(1)
+    idx = {tuple(np.round(x, 7)) for x in []}
+    nl = lab.max() + 1; rr = np.bincount(lab, np.hypot(cc[:, 0], cc[:, 1]), nl) / np.maximum(np.bincount(lab, minlength=nl), 1)
+    zlo = np.full(nl, 9.0); np.minimum.at(zlo, lab, pos_[f_][:, :, 2].min(1)); zhi = np.full(nl, -9.0); np.maximum.at(zhi, lab, pos_[f_][:, :, 2].max(1))
+    b = pos_[f_]; c = b.mean(1); r = np.hypot(c[:, 0], c[:, 1])
+    mat = np.full(len(b), PAINT); col = np.tile(srgb('#5e6164'), (len(b), 1))
+    col_m = (r < 0.075) & (c[:, 2] > 0.105) & (c[:, 2] < 1.0); col[col_m] = srgb('#55585b')
+    top = (r < 0.075) & (c[:, 2] >= 1.0); mat[top] = ALU; col[top] = srgb('#d0d3d5')
+    footp = (rr[lab] > 0.42) & (zlo[lab] < 0.01)                       # levelling feet: chrome pad, steel stem and nut, black star knob
+    castp = (rr[lab] > 0.28) & (rr[lab] <= 0.42) & (zlo[lab] < 0.01) & (zhi[lab] < 0.09)   # casters: black
+    mat[footp] = STEEL; col[footp] = srgb('#8e9296')
+    pad_ = footp & (c[:, 2] < 0.03); mat[pad_] = CHROME; col[pad_] = srgb('#d6d8da')
+    knob = footp & (c[:, 2] > 0.115); mat[knob] = PLASTIC; col[knob] = srgb('#141517')
+    mat[castp] = PLASTIC; col[castp] = srgb('#2a2b2d')
     parts.append(('base', b, col, mat, 0.00002, 30))
     # dual-arm mount (torso frame)
     t = stl(FR + 'torso frame/torso_frame_urdf/Dual_arm_mount-m6/meshes/base_link.STL')
@@ -438,6 +753,21 @@ def build_ee():
     plug = np.array(box_tris([-0.0092, -0.0052, -0.004], [0.0092, 0.0052, 0.010]))
     tail = revolve([(0.0, 0.009), (0.0042, 0.009), (0.0030, 0.016), (0.0, 0.016)], 32)
     parts.append(('gport', np.concatenate([plug, tail]), np.tile(srgb('#18191b'), (len(plug) + len(tail), 1)), np.full(len(plug) + len(tail), PLASTIC), 0.00002, 40))
+    # USB plugs for the D405GA camera cable (origin = mating face, +z = along the cable)
+    def plug_parts(name, shell, mold, relief):
+        sh = np.array(box_tris(*shell)); mo = np.array(box_tris(*mold)); rl = revolve(relief, 32)
+        t = np.concatenate([sh, mo, rl]); c = np.concatenate([np.tile(srgb('#b9bcbf'), (len(sh), 1)), np.tile(srgb('#151618'), (len(mo) + len(rl), 1))])
+        m = np.concatenate([np.full(len(sh), ALU), np.full(len(mo) + len(rl), PLASTIC)]); parts.append((name, t, c, m, 0.00002, 40))
+    plug_parts('usbc', ([-0.0042, -0.0013, -0.0065], [0.0042, 0.0013, 0.0]), ([-0.0058, -0.0032, 0.0], [0.0058, 0.0032, 0.017]),
+               [(0.0, 0.017), (0.0029, 0.017), (0.0023, 0.026), (0.0, 0.026)])
+    plug_parts('usba', ([-0.006, -0.0023, -0.012], [0.006, 0.0023, 0.0]), ([-0.0085, -0.0046, 0.0], [0.0085, 0.0046, 0.03]),
+               [(0.0, 0.03), (0.0033, 0.03), (0.0025, 0.041), (0.0, 0.041)])
+    import kit as _kit
+    parts += _kit.build(srgb, PAINT, PLASTIC, ALU, GENERIC)   # KernelMind Apex teleoperation kit (Marvin Pro)
+    # GMSL2 camera cable as a loose coil (accessory shown on the floor): glTF y-up -> z-up, resting on z = 0
+    t, c, m, r = read_glb_scene('/home/claude/assets/gmsl_coil.glb')
+    t = t[..., [0, 2, 1]] * [1, -1, 1]; p = t.reshape(-1, 3); t = t - [(p[:, 0].min() + p[:, 0].max()) / 2, (p[:, 1].min() + p[:, 1].max()) / 2, p[:, 2].min()]
+    parts.append(('coil', t, np.clip(c, 0, 1) ** (1 / 2.2), np.where(m > 0.5, ALU, GENERIC), 0.00002, 40))
     pack(parts, OUT + 'ee')
 
 if __name__ == '__main__':
@@ -446,4 +776,5 @@ if __name__ == '__main__':
     for w in what:
         if w == 'common': build_common()
         elif w == 'ee': build_ee()
+        elif w == 'bodies': build_bodies()
         elif w.startswith('arm:'): build_arm(w[4:])
