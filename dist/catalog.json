@@ -230,7 +230,7 @@
    "luna": "Gento Luna 的主控计算单元，安装在机身内，预装 ROS 2 与 Gento SDK。标配 AGX Orin 64GB，高性能配置为 Thor T5000。",
    "skye": "Gento Skye 的主控计算单元（“大脑”），负责感知与模型推理，并运行遥操作后端；运动控制由内置 x86 控制器（“小脑”）完成。标配 AGX Orin 64GB，可选 Thor T5000。"
   },
-  "thorax": "安装在胸部的 RGB-D 深度相机，用于近身工作区感知与导航辅助。",
+  "thorax": "安装在胸部的 Intel RealSense D435 RGB-D 相机（USB 3.0），用于近身工作区感知与导航辅助。",
   "dock": "选配后机器人可自主回充：开启自动回充且电量（SOC）低于设定阈值、当前无任务时，机器人自动导航至充电桩、完成对接并开始充电，全程无需人工干预。采用高频开关电源架构与恒流 / 恒压（CC / CV）多阶段智能充电，实时监测与保护。使用前需完成充电桩安装调试、在地图中配置充电站并启用自动回充。",
   "proCamera": "Marvin Pro 腕部相机为标配（左右各 1 个），可选 SHW5G 或 D405GA。机身已集成 GMSL 解串，无需另配解串板。",
   "lunaCamera": "Gento Luna 末端相机为标配（左右各 1 个），可选 SHW5G 或 D405GA。机身已集成 GMSL 解串，无需另配解串板。",
@@ -238,10 +238,10 @@
   "lunaIntegrated": "Gento Luna 为整机交付，已集成移动底盘、电池、控制器与计算单元。",
   "skyeCamera": "Gento Skye 腕部相机为标配（左右各 1 个），可选 SHW5G 或 D405GA。机身已集成 GMSL 解串，无需另配解串板。",
   "skyeIntegrated": "Gento Skye 为整机交付，已集成全向底盘、电池、升降立柱、x86 运动控制器与计算单元。",
-  "skyeThorax": "安装在胸部的 Intel RealSense D435 RGB-D 相机，用于近身工作区感知。",
+  "skyeThorax": "安装在胸部的 Intel RealSense D435 RGB-D 相机（USB 3.0），用于近身工作区感知与导航辅助。",
   "coil": "GMSL2 同轴相机线，每对 2 根（左右手腕各 1 根），两端为蓝色 FAKRA Z 型接头，盘卷交付，适合自行接入 SHW5G 等 GMSL2 相机。已选腕部相机时，相机线随相机套件提供，无需在此选择。",
   "teleop": "KernelMind Apex RoboTele Kit：用 Meta Quest 3 头显实时遥操作 Marvin Pro 双臂，适合示教与数据采集。套件内含 Meta Quest 3 头显套装（含收纳包）、USB-C 千兆网卡 × 1、工业级网线 × 1、驱动 U 盘 × 1。",
-  "teleopMob": "KernelMind Apex RoboTele Kit：用 PICO 4 Ultra 头显与体感追踪器实时遥操作整机，适合示教与数据采集。套件内含 PICO 4 Ultra 头显、手柄与体感追踪器（含收纳包）、USB 网卡 Dongle × 1、工业级网线 × 1、驱动 U 盘 × 1。",
+  "teleopMob": "KernelMind Apex RoboTele Kit：用 PICO 4 Ultra 头显与体感追踪器实时遥操作整机，适合示教与数据采集。套件内含 PICO 4 Ultra 头显、手柄与3 个体感追踪器（含收纳包）、USB 网卡 Dongle × 1、工业级网线 × 1、驱动 U 盘 × 1。",
   "incl": "以下配件与机器人一同交付，无需另选。选择 Thor 计算平台时另附以太网交换机，网线为 2 包。",
   "inclPro": "以下配件与机器人一同交付，无需另选。",
   "bay": "用于机器人电池的离线充电与快速轮换：AC 90–264 V 宽电压输入，适用于 48 V 电池系统，按电池状态自动调节充电过程，充满自动停止，带短路与反接等多重保护，适合长时间连续运行。"
@@ -410,15 +410,15 @@
   ],
   "tk_pcase": [
    "PICO 4 Ultra 遥操作套装",
-   "PICO 4 Ultra 头显、左右手柄与 2 个体感追踪器，含收纳包；用于 VR 遥操作。"
+   "PICO 4 Ultra 头显、左右手柄与 3 个体感追踪器，含收纳包；用于 VR 遥操作。"
   ],
   "tk_pclid": [
    "PICO 4 Ultra 遥操作套装",
-   "PICO 4 Ultra 头显、左右手柄与 2 个体感追踪器，含收纳包；用于 VR 遥操作。"
+   "PICO 4 Ultra 头显、左右手柄与 3 个体感追踪器，含收纳包；用于 VR 遥操作。"
   ],
   "tk_pico": [
    "PICO 4 Ultra 遥操作套装",
-   "PICO 4 Ultra 头显、左右手柄与 2 个体感追踪器，含收纳包；用于 VR 遥操作。"
+   "PICO 4 Ultra 头显、左右手柄与 3 个体感追踪器，含收纳包；用于 VR 遥操作。"
   ],
   "inc_pad": [
    "GameSir 无线手柄",
@@ -784,7 +784,7 @@
     ]
    ],
    "link": null,
-   "summary": "头部 RGB-D + 双目相机，2 自由度头部（标配）"
+   "summary": "头部 D455C + S56C，底盘 LH-DS-51，腕部 2 个（均为标配）"
   },
   "skye": {
    "title": "头部相机（标配）",
@@ -814,7 +814,7 @@
     "D435 产品页",
     "https://realsenseai.com/stereo-depth-cameras/stereo-depth-camera-d435/"
    ],
-   "summary": "Intel RealSense D435 深度相机 + 2 × SHW5G 相机，2 自由度头部（标配）"
+   "summary": "头部 D455C + S56C，底盘 LH-DS-51，腕部 2 个（均为标配）"
   }
  },
  "productSpecs": {
@@ -1021,5 +1021,72 @@
     "有，电池反接不损坏"
    ]
   ]
+ },
+ "camCfg": {
+  "title": "标配相机（头部与底盘）",
+  "cols": [
+   "位置",
+   "相机",
+   "接口",
+   "分辨率 @ 帧率",
+   "视场角"
+  ],
+  "rows": [
+   [
+    "头部",
+    "标配",
+    "D455C",
+    "RealSense · 双目",
+    "USB 3.0",
+    "1280×720 @ 30 fps；848×480 @ 90 fps",
+    "深度 87°×58°（对角 95°）；RGB 90°×65°"
+   ],
+   [
+    "头部",
+    "标配",
+    "S56C",
+    "森云 · 双目",
+    "GMSL2",
+    "2560×1984 @ 30 fps",
+    "140°×102°"
+   ],
+   [
+    "底盘",
+    "标配",
+    "LH-DS-51",
+    "灵猴 · 双目",
+    "USB 2.0",
+    "640×400 @ 30 fps",
+    "深度 80°×55°（对角 92°）；RGB 65°×51°"
+   ]
+  ],
+  "note": "整机共 5 个标配相机：头部 2 个、底盘 1 个、腕部 2 个；胸部相机为选配。腕部与胸部相机的规格见下方对应选项。"
+ },
+ "thoraxSpec": [
+  [
+   "型号",
+   "Intel RealSense D435（双目）"
+  ],
+  [
+   "传输接口",
+   "USB 3.0"
+  ],
+  [
+   "分辨率 @ 帧率",
+   "1280×720 @ 30 fps；848×480 @ 90 fps"
+  ],
+  [
+   "视场角",
+   "深度 87°×58°（对角 95°）；RGB 69°×42°"
+  ]
+ ],
+ "camerasMob": {
+  "D405GA": {
+   "视场角": "深度 & RGB 84°(H) × 58°(V)（对角 92°）",
+   "传输接口": "GMSL2，机身内走线（标配）"
+  },
+  "SHW5G": {
+   "传输接口": "GMSL2（FAKRA Z 型接头），机身内走线（标配）"
+  }
  }
 }

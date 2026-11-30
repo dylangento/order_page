@@ -80,6 +80,9 @@ createViewer(document.getElementById('v3d')).then(async v=>{
 // ---------- UI pieces ----------
 const QTY={'选配 1 套':'1 套','选配 1 件':'1 件','选配 1 个':'1 个','选配 2 个':'2 个','选配 1 对':'1 对'};
 const seg=(k0,labels,recJ)=>{const k=k0.split(':')[0],std=k0!==k;return '<div class="seg">'+C.dims[D[k]].values.map((v,j)=>std&&j===0?'':'<button data-k="'+k+'" data-j="'+j+'" aria-pressed="'+(V(k)===v)+'">'+esc(t(labels?labels[j]:QTY[v]||v))+(recJ===j?rec():'')+'</button>').join('')+'</div>'};
+function camTable(){const g=C.camCfg;
+ return '<div class="camwrap"><table class="cmp camtab"><thead><tr>'+g.cols.map(x=>'<th>'+t(x)+'</th>').join('')+'</tr></thead><tbody>'+g.rows.map(r=>{
+  return '<tr><td>'+t(r[0])+'</td><td><b>'+r[2]+'</b><br><small>'+t(r[3])+'</small></td><td>'+r[4]+'</td><td>'+t(r[5])+'</td><td>'+t(r[6])+'</td></tr>'}).join('')+'</tbody></table></div>'}
 function kvTable(rows){return '<table class="cmp"><tbody>'+rows.map(r=>'<tr><td>'+t(r[0])+'</td><td>'+t(r[1])+'</td></tr>').join('')+'</tbody></table>'}
 function inclList(){const tp=!off('teleop'),th_=/Thor/.test(V('compute'));
  if(prod().id==='pro')return [t('交流电源线 × 1'),t('急停按钮盒 × 1')];
@@ -110,7 +113,7 @@ function rows(){
   ['腕部相机套件',off('camera')?t('不选配'):tf('{0}（左右臂各 1 套）',V('camera'))],...(V('camera')==='SHW5G'&&isM()?[['相机接入提示',t('需自备 GMSL2 解串板读取视频流（Marvin 双臂不含 Orin 与解串板）')]]:[]),...(V('camera')==='D405GA'&&!off('gmsl')?[['相机线提示',t('D405GA 不使用 GMSL2 相机线，线缆方案待销售确认')]]:[]),
   ['末端六维力传感器',sensorOn()?V('sensorModel')+' · '+t(V('sensor'))+tf('（{0} 个）',n):t('不选配')],
   ['KernelMind Omni-Gripper',off('gripper')?t('不选配'):t('左右双臂各 1 个（共 2 个）')],...(off('gripper')?[]:[['8Pin 接口方向',t('默认按当前方向出厂（可调整为双臂 8Pin 均朝上）')]]),
-  ...(isM()?[]:[['头部相机',t(C.headCams[prod().id].summary)],['计算平台',V('compute')+t('（集成于机身）')],...(prod().id!=='pro'?['thorax','dock','bay'].map(k=>[C.dims[D[k]].label,off(k)?t('不选配'):t(V(k)==='选配 2 个'?'2 个':'1 个')]):[]),['VR 遥操作套件',off('teleop')?t('不选配'):prod().id==='pro'?t('KernelMind Apex 遥操作套件 × 1（含 Meta Quest 3）'):t('KernelMind Apex 遥操作套件 × 1（含 PICO 4 Ultra 与体感追踪器）')],['标配附件',inclList().join('；')]]),
+  ...(isM()?[]:[[prod().id==='pro'?'头部相机':'整机相机',t(C.headCams[prod().id].summary)],['计算平台',V('compute')+t('（集成于机身）')],...(prod().id!=='pro'?['thorax','dock','bay'].map(k=>[C.dims[D[k]].label,off(k)?t('不选配'):t(V(k)==='选配 2 个'?'2 个':'1 个')]):[]),['VR 遥操作套件',off('teleop')?t('不选配'):prod().id==='pro'?t('KernelMind Apex 遥操作套件 × 1（含 Meta Quest 3）'):t('KernelMind Apex 遥操作套件 × 1（含 PICO 4 Ultra 与体感追踪器）')],['标配附件',inclList().join('；')]]),
   ...(isM()?['controller','power','frame','base']:[]).map(k=>[C.dims[D[k]].label,(lang==='en'?({'选配 1 套':'1 set','选配 1 件':'1 unit'}[V(k)]||t(V(k))):V(k))+(k==='controller'&&!off(k)?t('（预装控制 SDK 固件，含以太网线）'):'')]),
   ...(off('base')||!isM()?[]:[['海外交付提示',t('移动底座体积大、重量重，中国大陆以外交付运费可能大幅增加；可考虑含底座及一体化控制箱的 Marvin Pro')]]),
   ...missing().map(k=>['未选配提示',t(C.dims[D[k]].label)+colon()+t(C.missing[k][2])]),
@@ -128,7 +131,7 @@ function view(){
  {const st=document.querySelector('.stage');st.querySelector('.eyebrow').textContent=P.id==='luna'?'GENTO LUNA':P.id==='skye'?'GENTO SKYE':P.id==='pro'?'MARVIN PRO':'MARVIN SERIES';st.querySelector('h1').textContent=P.name.replace(' 双臂','');const p=st.querySelector('h1+p');p.dataset.i18n=P.id==='marvin'?'双臂力控机械臂':P.sub;p.textContent=t(p.dataset.i18n);}
  spec.innerHTML=[[m.reach,'工作半径'],[m.payload,'额定负载'],[m.weight,'单臂重量']].map(([v,l])=>'<div><strong>'+v+'</strong><small>'+t(l)+'</small></div>').join('');
  steps.innerHTML='<button class="prodbtn" data-pick="1" title="'+t('更换产品')+'">'+({marvin:'Marvin',pro:'Marvin Pro',luna:'Luna',skye:'Skye'}[P.id])+' ⇄</button>'+SHOWN.map((i,k)=>'<button class="'+(step===i?'on':'')+'" data-step="'+i+'"'+(i>2&&locked()?' disabled title="'+t('请先确认内走线风险')+'"':'')+'><i>'+(k+1)+'</i>'+names[i]+'</button>').join('');
- let h='<h2>'+t(['选择机械臂','外观颜色','末端执行与腕部相机','选择配件','预览配置单'][step])+'</h2>';
+ let h='<h2>'+t(['选择机械臂','外观颜色',isM()?'末端执行与腕部相机':'末端执行与相机','选择配件','预览配置单'][step])+'</h2>';
  if(step===0){const fam=famsOf().find(f=>f.id===famOf().id)||famsOf()[0],P=prod();
   if(!isM())h+='<div class="sub"><b>'+tf('{0} 整机参数',P.name)+'</b><table class="cmp spec1"><tbody>'+C.productSpecs[P.id].map(r=>'<tr><td>'+t(r[0])+'</td><td>'+t(r[1])+'</td></tr>').join('')+'</tbody></table></div>';
   h+='<p class="quiet">'+t('先选择系列，再选择臂长。双臂系统左右臂为同一型号。')+'</p><h3>'+t('手臂系列')+'</h3><div class="grid">'+famsOf().map(f=>'<button class="choice fam" data-fam="'+f.id+'" aria-pressed="'+(fam.id===f.id)+'"><b>'+t(f.name)+(f.tag?' <span class="rec">'+t(f.tag)+'</span>':'')+'</b><ul>'+f.points.map(p=>'<li>'+t(p)+'</li>').join('')+'</ul><small>'+t(f.use)+'</small></button>').join('')+'</div>';
@@ -141,8 +144,9 @@ function view(){
  if(step===2){
   h+='<p class="quiet">'+t('末端配件会实时显示在 3D 视图中，未选的夹爪以浅色轮廓显示。安装顺序为法兰 → 力传感器 → 相机支架 → 夹爪。')+'</p>';
   const camKey=V('camera')==='D405GA'?'cam_d405':'cam_shw5g';
-  const cd=C.cameras[V('camera')],P=prod();
-  if(!isM()){const hc=C.headCams[P.id];h+=card(null,t(hc.title),'',null,'body','<table class="cmp spec1"><tbody>'+hc.rows.map(r=>'<tr><td>'+t(r[0])+'</td><td>'+t(r[1])+'</td></tr>').join('')+'</tbody></table>'+(hc.link?'<p class="fine"><a href="'+hc.link[1]+'" target="_blank" rel="noopener">'+t(hc.link[0])+'</a></p>':''));}
+  const P=prod(),cd0=C.cameras[V('camera')],mo=(P.id==='luna'||P.id==='skye')&&cd0&&C.camerasMob[V('camera')],cd=mo?{...cd0,rows:cd0.rows.map(r=>[r[0],mo[r[0]]||r[1]])}:cd0;
+  if(P.id==='luna'||P.id==='skye'){h+=card(null,t(C.camCfg.title),C.camCfg.note,null,'body',camTable());h+=card('thorax',t('胸部 RGB-D 相机'),C.notes.thorax,null,null,'<table class="cmp spec1"><tbody>'+C.thoraxSpec.map(r=>'<tr><td>'+t(r[0])+'</td><td>'+t(r[1])+'</td></tr>').join('')+'</tbody></table>')}
+  else if(!isM()){const hc=C.headCams[P.id];h+=card(null,t(hc.title),'',null,'body','<table class="cmp spec1"><tbody>'+hc.rows.map(r=>'<tr><td>'+t(r[0])+'</td><td>'+t(r[1])+'</td></tr>').join('')+'</tbody></table>'+(hc.link?'<p class="fine"><a href="'+hc.link[1]+'" target="_blank" rel="noopener">'+t(hc.link[0])+'</a></p>':''));}
   h+=card(isM()?'camera':'camera:std',t(isM()?'腕部相机套件（双臂）':'腕部相机套件（双臂，标配）'),isM()?C.notes.camera:C.notes[P.id+'Camera'],th(camKey),'ee',cd?'<div class="sub"><b>'+t(cd.name)+'</b><table class="cmp spec1"><tbody>'+cd.rows.map(r=>'<tr><td>'+t(r[0])+'</td><td>'+t(r[1])+'</td></tr>').join('')+'</tbody></table><p class="fine">'+t(cd.note)+' <a href="'+cd.link[1]+'" target="_blank" rel="noopener">'+t(cd.link[0])+'</a></p>'+(V('camera')==='SHW5G'&&isM()?'<p class="warn">'+t(C.gmslDecoder)+'</p>':'')+'</div>'+gmslBlock():'');
   const ftKey=V('sensorModel').includes('KWR')?'ft_kwr':'ft_lb63';
   h+=card('sensor',t('末端六维力传感器'),C.notes.sensor,th(ftKey,'3D 示意'),'ee',sensorOn()?'<div class="sub"><b>'+t('型号')+'</b>'+seg('sensorModel',null,0)+(V('sensorModel').includes('KWR')?'<p class="warn">'+t(C.sensorStock)+'</p>':'<p class="fine">'+t('LinkTouch 与 Blue-Dot 为同一家公司，现货供应。')+'</p>')+sensorTable()+'</div>':'');
@@ -153,7 +157,7 @@ function view(){
   h+=card('compute',t('计算平台'),C.notes.compute[P.id],null,null,'<table class="cmp"><thead><tr><th>'+t('规格')+'</th>'+C.compute.cols.map((x,i)=>'<th'+(i===ci?' class="on"':'')+'>'+x+'</th>').join('')+'</tr></thead><tbody>'+C.compute.rows.map(r=>'<tr><td>'+t(r[0])+'</td><td'+(ci===0?' class="on"':'')+'>'+t(r[1])+'</td><td'+(ci===1?' class="on"':'')+'>'+t(r[2])+'</td></tr>').join('')+'</tbody></table><p class="fine">'+t(C.compute.foot)+' '+t('资料：')+C.compute.docs.map(d=>'<a href="'+d[1]+'" target="_blank" rel="noopener">'+d[0]+'</a>').join(' · ')+'</p>');
   {h+=card(null,t('标配附件（与机器人一同交付）'),P.id==='pro'?C.notes.inclPro:C.notes.incl,th('inc_'+P.id+(/Thor/.test(V('compute'))?'_t':''),'3D 模型'),'incl','<ul class="incl">'+inclList().map(x=>'<li>'+x+'</li>').join('')+'</ul>');}
   h+=card('teleop',t('VR 遥操作套件')+' <span class="rec">KernelMind Apex</span>',P.id==='pro'?C.notes.teleop:C.notes.teleopMob,th('tk_'+P.id,'3D 模型'),'teleop','<p class="fine">'+t('在 3D 视图中将鼠标移到套件上可打开盒盖，点击可取出套件内容。')+'</p>');
-  if(P.id!=='pro'){h+=card('thorax',t('胸部 RGB-D 相机'),P.id==='skye'?C.notes.skyeThorax:C.notes.thorax,null,null);h+=card('dock',t('智能移动充电桩'),C.notes.dock,th('opt_dock','3D 模型'),'dock',off('dock')?'':kvTable(C.dockSpecs));
+  if(P.id!=='pro'){h+=card('dock',t('智能移动充电桩'),C.notes.dock,th('opt_dock','3D 模型'),'dock',off('dock')?'':kvTable(C.dockSpecs));
    h+=card('bay',t('独立电池充电仓'),C.notes.bay,th('opt_bay','3D 模型'),'bay',off('bay')?'':'<p class="fine"><b>'+t('输入特性')+'</b></p>'+kvTable(C.baySpecs.in)+'<p class="fine"><b>'+t('输出特性')+'</b></p>'+kvTable(C.baySpecs.out));
   }
  }

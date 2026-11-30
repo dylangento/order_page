@@ -200,14 +200,14 @@ export async function createViewer(canvas, base = 'm/', extra = []) {
     }
     return out;
   }
-  // optional charging equipment for Luna / Skye, on the floor to the robot's left (x, y, yaw)
-  const OPT_AT = { opt_dock: [-0.05, -0.95, 0], opt_bay: [-0.65, -0.95, 0] };
+  // optional charging equipment for Luna / Skye (x, y, yaw)
+  const OPT_AT = { opt_dock: [-0.62, 0, Math.PI / 2], opt_bay: { luna: [0.23, -0.75, 0], skye: [0.33, -0.8, 0] } };   // battery station(s) in line with the KernelMind box   // dock behind the robot, docking nose towards the back of the base
   function optItems(includeGhosts) {
     if (state.product !== 'luna' && state.product !== 'skye') return [];
     const L = [];
     for (const [n, k] of [['opt_dock', 'dock'], ['opt_bay', 'bay']]) {
       const p = parts[n]; if (!p) continue;
-      const cnt = +state[k] || 0, on = cnt > 0, a = OPT_AT[n]; if (!on && !(includeGhosts && state.optGhost)) continue;
+      const cnt = +state[k] || 0, on = cnt > 0, a = Array.isArray(OPT_AT[n]) ? OPT_AT[n] : OPT_AT[n][state.product]; if (!on && !(includeGhosts && state.optGhost)) continue;
       const c = [(p.lo[0] + p.hi[0]) / 2, (p.lo[1] + p.hi[1]) / 2, p.lo[2]], w = p.hi[0] - p.lo[0];
       for (let i = 0; i < Math.max(1, cnt); i++)   // battery stations side by side (0–2)
         L.push([n, m4.mul(on ? hoverM(n) : m4.I, m4.mul(mT(a[0] - i * (w + 0.06), a[1], 0), m4.mul(mRz(a[2]), mT(-c[0], -c[1], -c[2])))), !on]);

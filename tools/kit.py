@@ -135,6 +135,11 @@ def lin2s(c): return np.clip(c, 0, 1) ** (1 / 2.2)
 def mats_of(c, metal, PLASTIC, GENERIC, ALU): return np.where(metal > 0.5, ALU, np.where(c.mean(1) > 0.6, PLASTIC, GENERIC))
 
 
+def _nodes(path):
+    import json, struct
+    b = open(path, 'rb').read(); jl = struct.unpack('<I', b[12:16])[0]; return json.loads(b[20:20 + jl])['nodes']
+
+
 def case_parts(path, names, PLASTIC, GENERIC, ALU):
     """clamshell VR case: lower shell, lid (hinge frame, lid flat open towards +x) and the headset kit inside"""
     Q = read_textured(path, skip_hinge=True)
@@ -162,6 +167,15 @@ def build_mob(PLASTIC, GENERIC, ALU):
     """Gento Luna / Skye: PICO kit for the teleoperation box, and the accessories shipped with the robot"""
     S = '/home/claude/dl/ls/'
     parts = case_parts(S + 'PICO-4-Ultra-Trackers-in-Open-Case.glb', ('tk_pcase', 'tk_pclid', 'tk_pico'), PLASTIC, GENERIC, ALU)
+    # the kit has 3 motion trackers; the model holds 2 in the insert, so a third (copy of the left one) sits in the lid pocket
+    G = read_textured(S + 'PICO-4-Ultra-Trackers-in-Open-Case.glb', skip_hinge=True)
+    k = np.isin(G['node'], [i for i, n in enumerate(G['names']) if n in ('Folded ankle strap', 'Green strap tab', 'Tracker button')]
+                + [c for i, nd in enumerate(_nodes(S + 'PICO-4-Ultra-Trackers-in-Open-Case.glb')) if nd.get('name') == 'Left PICO Motion Tracker' for c in nd.get('children', [])])
+    t = conv(G['tris'][k]); q = t.reshape(-1, 3)
+    t = t - [(q[:, 0].min() + q[:, 0].max()) / 2 - 0.119, (q[:, 1].min() + q[:, 1].max()) / 2 - 0.02, q[:, 2].min() + 0.018]   # pocket centre, on the pocket
+    c = lin2s(G['col'][k]); m = mats_of(c, G['metal'][k], PLASTIC, GENERIC, ALU)
+    n, lt, lc, lm, cell, cr = parts[1]
+    parts[1] = (n, np.concatenate([lt, t]), np.concatenate([lc, c]), np.concatenate([lm, m]), cell, cr)
     for name, f in (('inc_pad', 'GameSir-Wireless-Gamepad'), ('inc_dock', 'GameSir-Charging-Dock'), ('inc_485', 'Shengwei-USB-A-Serial-Debug-Adapter'),
                     ('inc_harness', 'Debug-Breakout-Harness'), ('inc_charger', '../ch/Portable-Charger-Assembly'), ('inc_mains', '../ch/Detachable-Mains-Cord'), ('inc_switch', 'UGREEN-9-Port-2p5GbE-Switch'),
                     ('opt_dock', '../cs/Mobile-Base-Home-Dock'), ('opt_bay', '../cs/Battery-Charging-Station')):   # optional: auto-docking charger, battery charging station
