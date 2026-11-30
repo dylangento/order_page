@@ -1,4 +1,4 @@
-# Marvin 配置工作室
+# Gento Robot Configurator
 
 解压后，在包含 dist 的目录打开终端。已安装 Python 3 的 Windows 用户运行：
 
