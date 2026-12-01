@@ -180,7 +180,7 @@ function view(){
  }
  if(step===4)h+=(viewer?'<h3>'+t('配置效果图')+'</h3><img class="shot" id="shot" alt="'+t('当前配置的 3D 效果图')+'">':'')+(missing().length?'<div class="warn"><b>'+t('以下官方推荐配件未选配：')+'</b><ul class="misslist">'+missing().map(k=>'<li><b>'+t(C.dims[D[k]].label)+'</b>'+colon()+t(C.missing[k][1])+'</li>').join('')+'</ul><button data-step="3">'+t('返回配件选择')+'</button></div>':'')+'<details open><summary>'+t('询价信息')+'</summary>'+Object.entries(customer).map(([k,v])=>'<label class="field">'+t(k)+(k==='其他需求'?'<textarea data-c="'+k+'" rows="3">'+esc(v)+'</textarea>':(k==='交付地址'?'<textarea data-c="'+k+'" rows="2">'+esc(v)+'</textarea>':'<input data-c="'+k+'" type="'+(k==='套数'?'number':k==='邮箱'?'email':k==='联系电话'?'tel':'text')+'" '+(k==='套数'?'min="1" step="1" required':'')+' value="'+esc(v)+'">'))+'</label>').join('')+'</details><h3>'+t('配置明细')+'</h3><div id="summary"></div>';
  const nx=step===0?2:step+1,pv=step===2?0:step-1;const next=step<4?'<button class="next" data-step="'+nx+'"'+(step===2&&locked()?' disabled':'')+'>'+t('下一步')+' · '+names[nx]+'</button>':'<button class="next" id="pdf">'+t('下载配置单 PDF')+'</button><button id="mail">'+t('通过邮件询价')+'</button>';
- body.innerHTML=h+'<div class="actions">'+(step?'<button data-step="'+pv+'">'+t('上一步')+'</button>':'<button data-pick="1">'+t('上一步')+'</button>')+next+'</div>'+(step===2&&locked()?'<p class="block">'+t('请先勾选上方的内走线风险确认，才能继续下一步。')+'</p>':'')+(step===4?'<p class="quiet">'+t('邮件询价会打开邮件草稿。请附上下载的 PDF 和定制资料，再发送给 Gento。')+' '+t('邮箱')+colon()+'<a href="mailto:dylanli@gentorobotics.ai">dylanli@gentorobotics.ai</a></p>':'');
+ body.innerHTML=h+'<div class="actions">'+(step?'<button data-step="'+pv+'">'+t('上一步')+'</button>':'<button data-pick="1">'+t('上一步')+'</button>')+next+'</div>'+(step===2&&locked()?'<p class="block">'+t('请先勾选上方的内走线风险确认，才能继续下一步。')+'</p>':'')+(step===4?'<p class="quiet">'+t('邮件询价会打开邮件草稿。请附上下载的 PDF 和定制资料，再发送给 Gento。')+' '+t('邮箱')+colon()+'<a href="mailto:sales@gentorobotics.ai">sales@gentorobotics.ai</a></p>':'');
  if(step===4){summaryView();if(viewer)setTimeout(()=>{const s=document.getElementById('shot');if(s)s.src=viewer.snapshot(1200,800)},400)}
 }
 function summaryView(){document.getElementById('summary').innerHTML=rows().filter(([k])=>k!=='配置单号'&&k!=='配置编号').map(([k,v])=>'<div class="line"><span>'+t(k)+'</span><b>'+esc(v)+'</b></div>').join('')}
@@ -202,7 +202,7 @@ document.addEventListener('click',e=>{
   const kk=k==='sensorModel'?'sensor':k,fb=document.querySelector('.acc .seg [data-k="'+kk+'"]')?.closest('.acc')?.querySelector('[data-focus]'),f=FOCUS_OF[k];
   if(viewer&&!off(kk)){if(fb)setTimeout(()=>focusBtn(fb),60);else if(f)setTimeout(()=>viewer.focus(f),60)}if(k==='model'&&viewer)setTimeout(()=>viewer.focus('arms'),400);return}
  if(b.id==='pdf'&&valid())downloadPdf();
- else if(b.id==='mail'&&valid())downloadPdf().then(()=>{location.href='mailto:dylanli@gentorobotics.ai?subject='+encodeURIComponent(t('Marvin 配置询价')+' '+ref+' V'+revision)+'&body='+encodeURIComponent(rows().map(([k,v])=>t(k)+(lang==='en'?': ':'　')+v).join('\n'))});
+ else if(b.id==='mail'&&valid())downloadPdf().then(()=>{location.href='mailto:sales@gentorobotics.ai?subject='+encodeURIComponent(t('Marvin 配置询价')+' '+ref+' V'+revision)+'&body='+encodeURIComponent(rows().map(([k,v])=>t(k)+(lang==='en'?': ':'　')+v).join('\n'))});
 });
 document.addEventListener('change',e=>{const x=e.target;if(x.id==='ack'){changed();ack=x.checked;view()}});
 document.addEventListener('input',e=>{if(e.target.dataset.c){changed();customer[e.target.dataset.c]=e.target.value;summaryView()}});
