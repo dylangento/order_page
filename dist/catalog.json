@@ -131,8 +131,7 @@
    "key": "sensorModel",
    "label": "力传感器型号",
    "values": [
-    "LinkTouch LB63-6-200-15-1.2",
-    "Kunwei KWR75B"
+    "LinkTouch LB63-6-200-15-1.2"
    ]
   },
   {
@@ -248,90 +247,67 @@
  },
  "sensors": {
   "cols": [
-   "LinkTouch LB63-6-200-15-1.2",
-   "Kunwei KWR75B"
+   "LinkTouch LB63-6-200-15-1.2"
   ],
   "rows": [
    [
     "品牌",
-    "LinkTouch（Blue-Dot，同一家公司）",
-    "坤维 Kunwei"
+    "LinkTouch（Blue-Dot，同一家公司）"
    ],
    [
     "产品名称",
-    "Blue-Dot 6-Axis Force Sensor（六维力传感器）",
-    "KWR75B 六维力传感器"
+    "Blue-Dot 6-Axis Force Sensor（六维力传感器）"
    ],
    [
     "额定力（每轴）",
-    "200 N",
     "200 N"
    ],
    [
     "额定力矩（每轴）",
-    "15 N·m",
-    "8 N·m"
+    "15 N·m"
    ],
    [
     "精度",
-    "0.1% FS",
-    "0.5% FS"
+    "0.1% FS"
    ],
    [
     "重复性",
-    "0.1% FS",
     "0.1% FS"
    ],
    [
     "力分辨率",
-    "0.10 N",
-    "0.06 N*"
+    "0.10 N"
    ],
    [
     "力矩分辨率",
-    "0.005 N·m",
-    "0.0024 N·m*"
+    "0.005 N·m"
    ],
    [
     "直径 × 高度",
-    "63 × 33 mm",
-    "75 × 31.5 mm"
+    "63 × 33 mm"
    ],
    [
     "重量",
-    "212 g",
-    "280 g"
+    "212 g"
    ],
    [
     "通讯协议",
-    "EtherCAT",
-    "—"
+    "EtherCAT"
    ],
    [
     "出线方式",
-    "中心出线",
-    "—"
+    "中心出线"
    ],
    [
     "接口",
-    "板端定制 4PIN + 2PIN",
-    "—"
-   ],
-   [
-    "供货",
-    "现货",
-    "暂无库存"
+    "板端定制 4PIN + 2PIN"
    ]
   ],
-  "foot": "* 坤维标称分辨率为 0.03% FS，按 KWR75B 的 200 N / 8 N·m 量程换算。",
+  "foot": "",
   "docs": [
    [
     "出厂证书与图纸",
     "https://drive.google.com/file/d/1ttm6GBFbjhghhIHA1uehEZ94i2jjBGIr/view"
-   ],
-   [
-    "KWR75 系列规格书（B 型）",
-    "https://drive.google.com/file/d/1syTr4ThmGgMrTf_uKxgo5HhKXpsZZack/view"
    ]
   ]
  },
@@ -761,7 +737,7 @@
     "D435 产品页",
     "https://realsenseai.com/stereo-depth-cameras/stereo-depth-camera-d435/"
    ],
-   "summary": "Intel RealSense D435 深度相机 + 2 × SHW5G GMSL2 相机（标配）"
+   "summary": "Intel RealSense D435 RGB-D 相机 + 2 × SENSING SHW5G RGB 相机（标配）"
   },
   "luna": {
    "title": "头部相机（标配）",
@@ -925,7 +901,6 @@
    ]
   ]
  },
- "sensorStock": "坤维 KWR75B 目前缺货，交期较长。",
  "dockSpecs": [
   [
    "额定输入电压",

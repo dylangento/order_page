@@ -50,6 +50,14 @@ footer{padding:22px clamp(20px,3vw,40px);display:flex;align-items:center;gap:14p
 .sub{margin-top:14px;border-top:1px dashed var(--line2);padding-top:12px}.sub>b{display:block;font-size:14px;font-weight:600;margin-bottom:8px}
 .cmp{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;margin-top:10px;border:1px solid var(--line);border-radius:10px;overflow:hidden}.cmp th,.cmp td{border-bottom:1px solid var(--line);padding:7px 9px;text-align:left}.cmp tr:last-child td{border-bottom:0}.cmp thead th{font-weight:600;color:var(--ink2);background:var(--surface)}.cmp .on{background:var(--tint);color:var(--ink);font-weight:600}
 .fine{font-size:12px;color:var(--muted);margin:8px 0 0}.fine a{color:var(--green-d);text-decoration:underline;text-decoration-color:rgba(0,200,150,.5);text-underline-offset:3px}
+.v3d-new{position:absolute;z-index:4;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#e5484d;border:2px solid #fff;box-shadow:0 0 0 0 rgba(229,72,77,.6);animation:newdot 1.6s ease-out infinite;pointer-events:none}
+@keyframes newdot{0%{box-shadow:0 0 0 0 rgba(229,72,77,.55)}100%{box-shadow:0 0 0 12px rgba(229,72,77,0)}}
+button.nosel,button.nosel:hover{background:#e5484d!important;color:#fff!important;border-color:#e5484d!important;animation:shake .45s}
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-5px)}40%{transform:translateX(5px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
+@media (prefers-reduced-motion:reduce){.v3d-new,button.nosel{animation:none}}
+.v3d-mark{position:absolute;z-index:4;pointer-events:none;overflow:visible}
+.v3d-mark line{stroke:var(--green);stroke-width:1.25;stroke-linecap:round}.v3d-mark circle{fill:var(--green)}
+.v3d-mark text{fill:#0b0a0a;font-size:13px;font-weight:600}
 .v3d-tip{position:absolute;z-index:5;max-width:270px;background:rgba(11,10,10,.92);color:#eef2f0;border-radius:12px;padding:10px 13px;font-size:13px;line-height:1.55;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.25)}.v3d-tip b{display:block;font-size:14px;margin-bottom:3px;color:#fff;font-weight:600}
 .fam ul{margin:8px 0 8px;padding-left:18px;font-size:14px;color:var(--ink2);line-height:1.6}.fam small{color:var(--muted)}
 .rec{font-size:12px;font-weight:600;color:var(--green-d);background:var(--tint);border-radius:var(--pill);padding:2px 9px;margin-left:6px;vertical-align:2px;letter-spacing:.02em}
@@ -66,6 +74,7 @@ footer{padding:22px clamp(20px,3vw,40px);display:flex;align-items:center;gap:14p
 .steps{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;white-space:nowrap}.steps::-webkit-scrollbar{display:none}.steps{gap:2px}.steps button{font-size:13px}.steps button i{width:20px;height:20px;font-size:11px}.steps button{flex:none;white-space:nowrap;padding:0 8px 0 3px;gap:5px}.steps .prodbtn{padding:0 8px}
 .acc.nopic{grid-template-columns:1fr}
 /* Luna / Skye camera table */
+.camtab button.mini{margin-top:5px;font-size:11px;padding:3px 8px;border-radius:999px}
 .camwrap{overflow-x:auto;margin-top:6px}.camtab{font-size:12px;min-width:460px}.camtab td,.camtab th{vertical-align:top;padding:6px 7px}.camtab small{color:var(--muted)}.camtab tr.on td{background:rgba(0,200,150,.08)}
 ul.incl{margin:6px 0 0;padding-left:18px;font-size:13px;line-height:1.6;color:#3a3f3c}
 </style>

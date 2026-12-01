@@ -181,7 +181,7 @@ export async function createViewer(canvas, base = 'm/', extra = []) {
   const hover = { name: null, lift: {}, info: {}, tip: null, miss: 0 };
 
   // ---------- KernelMind Apex teleoperation kit (Marvin Pro): closed box; hover lifts the lid, click scatters the contents ----------
-  const KIT = { open: false, h: 0, u: 0, t: 0, K: [0.6, -0.8] }, KBW = 0.50, KBH = 0.14, KWALL = 0.006;
+  const KIT = { open: false, h: 0, u: 0, t: 0, K: [0.6, -0.8], seen: false, was: false }, KBW = 0.50, KBH = 0.14, KWALL = 0.006;
   const mT = (x, y, z) => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]);
   const mRy = b => { const c = Math.cos(b), s = Math.sin(b); return new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]); };
   const mRz = b => { const c = Math.cos(b), s = Math.sin(b); return new Float32Array([c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]); };
@@ -252,6 +252,80 @@ export async function createViewer(canvas, base = 'm/', extra = []) {
   const COILS = [[0.56, 0.72], [1.0, 0.72]].map(([x, y]) => { const M = new Float32Array(m4.I); M[12] = x; M[13] = y; return M; });
   function hoverM(n) { const h = hover.lift[n] || 0; return h ? zoff(h) : m4.I; }
   const tip = document.createElement('div'); tip.className = 'v3d-tip'; tip.hidden = true; canvas.parentElement.appendChild(tip);
+  // "now viewing" callouts: leader lines from the parts in view to their labels, until the user moves the view
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const mark = document.createElementNS(SVGNS, 'svg'); mark.setAttribute('class', 'v3d-mark'); mark.style.display = 'none'; canvas.parentElement.appendChild(mark);
+  let markOn = null;   // [{ label, pts: [[x,y,z] world] }]
+  const HEAD_PTS = {   // camera positions on the head (world, metres); Marvin Pro: D435 window above two SHW5G lenses
+    pro: { d435: [[0.095, -0.011, 1.337]], shw: [[0.092, 0.022, 1.323], [0.092, -0.036, 1.323]] },
+  };
+  // Luna / Skye camera positions (world, metres), from the black windows of the meshes
+  const CAM_PTS = {
+    luna: { d455c: [[0.245, 0, 1.678]], s56c: [[0.228, 0.03, 1.636], [0.228, -0.03, 1.636]], base: [[0.344, 0, 0.199]], chest: [[0.206, 0, 1.146]] },
+    skye: { d455c: [[0.305, 0, 1.612]], s56c: [[0.3, 0.033, 1.639], [0.3, -0.033, 1.639]], base: [[0.344, 0, 0.215]], chest: [[0.316, 0, 1.126]] },
+  };
+  function camBox(key) {   // a framing box round one camera position
+    const P = (CAM_PTS[state.product] || {})[key]; if (!P) return [];
+    const m = key === 'base' ? 0.22 : key === 'chest' ? 0.16 : 0.12, c = P.reduce((a, p) => add(a, scl(p, 1 / P.length)), [0, 0, 0]);
+    const n = '_cam_' + state.product + '_' + key, lo = c.map(v => v - m), hi = c.map(v => v + m); parts[n] = { lo, hi, ext: hi.map((v, i) => v - lo[i]), box: true };
+    return [[n, m4.I]];
+  }
+  // pulsing "new" dot on a freshly added teleoperation kit
+  const nudge = document.createElement('div'); nudge.className = 'v3d-new'; nudge.hidden = true; canvas.parentElement.appendChild(nudge);
+  function placeNudge(VP) {
+    const KP = KIT_AT[state.product]; if (!state.teleop || KIT.seen || KIT.open || !KP || !parts.tk_box) { nudge.hidden = true; return; }
+    const q = [KP[0] + KBW / 2 - 0.02, KP[1] - 0.19, KBH + 0.03], v = [0, 1, 2, 3].map(r => VP[r] * q[0] + VP[4 + r] * q[1] + VP[8 + r] * q[2] + VP[12 + r]);
+    if (v[3] <= 0) { nudge.hidden = true; return; }
+    nudge.hidden = false; nudge.style.left = (canvas.offsetLeft + (v[0] / v[3] * 0.5 + 0.5) * canvas.clientWidth) + 'px'; nudge.style.top = (canvas.offsetTop + (0.5 - v[1] / v[3] * 0.5) * canvas.clientHeight) + 'px';
+  }
+  function calloutsFor(g, label, sub) {
+    if (g.startsWith('cam:')) { const P = (CAM_PTS[state.product] || {})[g.slice(4)]; return P ? [{ label, pts: P }] : []; }
+    const ANCHOR = { cam_shw5g: [0.062, 0, 0.038], cam_d405: [0.066, 0, 0.05] };   // wrist cameras: point at the camera body, not the bracket ring
+    const cen = (l) => l.map(([n, M]) => { const p = parts[n]; return m4.xf(M, ANCHOR[n] || p.lo.map((v, i) => v + p.ext[i] / 2)); });
+    if (g === 'head') {
+      const h = HEAD_PTS[state.product];
+      if (h && sub && sub.length >= 2) return [{ label: sub[0], pts: h.d435 }, { label: sub[1], pts: h.shw }];
+      const l = groups.head(); if (!l.length) return [];
+      const bb = bounds(l); return [{ label, pts: [[bb.hi[0], (bb.lo[1] + bb.hi[1]) / 2, bb.lo[2] + (bb.hi[2] - bb.lo[2]) * 0.62]] }];
+    }
+    if (g.startsWith('ee:')) {
+      const re = { cam: /^cam_/, grip: /^grip$/, ft: /^ft_/ }[g.slice(3)];
+      const l = items(false).filter(x => re && re.test(x[0]) && !x[2]);
+      if (l.length) return [{ label, pts: cen(l) }];
+    }
+    if (g === 'teleop') { const KP = KIT_AT[state.product] || KIT.K; return [{ label, pts: [[KP[0] + 0.05, KP[1], KBH]], side: 'l' }]; }   // the KernelMind box itself
+    const l = typeof g === 'string' && groups[g] ? groups[g]() : [];
+    if (!l.length) return [];
+    return [{ label, pts: [bounds(l).c] }];
+  }
+  function placeMark(VP) {
+    if (!markOn) { mark.style.display = 'none'; return; }
+    const W = canvas.clientWidth, H = canvas.clientHeight;
+    const pr = q => { const v = [0, 1, 2, 3].map(r => VP[r] * q[0] + VP[4 + r] * q[1] + VP[8 + r] * q[2] + VP[12 + r]); return v[3] > 0 ? [(v[0] / v[3] * 0.5 + 0.5) * W, (0.5 - v[1] / v[3] * 0.5) * H] : null; };
+    const groupsP = markOn.map(c => ({ label: c.label, side: c.side, p: c.pts.map(pr).filter(Boolean) })).filter(c => c.p.length);
+    if (!groupsP.length) { mark.style.display = 'none'; return; }
+    const all = groupsP.flatMap(c => c.p), xs = all.map(p => p[0]), cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+    let html = '', used = { l: 0, r: 0 };
+    groupsP.forEach((c, i) => {
+      const ax = c.p.reduce((a, p) => a + p[0], 0) / c.p.length, ay = c.p.reduce((a, p) => a + p[1], 0) / c.p.length;
+      let side = c.side || (groupsP.length > 1 ? (i === 0 ? 'r' : 'l') : (ax > W * 0.62 ? 'l' : 'r'));
+      const dir = side === 'r' ? 1 : -1, edge = side === 'r' ? Math.max(...c.p.map(p => p[0])) : Math.min(...c.p.map(p => p[0]));
+      const below = groupsP.length > 1 && i === 1;   // second label goes below so the leader lines do not cross
+      const ex = Math.min(W - 150, Math.max(150, edge + dir * 70)), ey = below ? Math.min(H - 40, ay + 60) : Math.max(70, ay - 55 - used[side] * 40); used[side]++;
+      const tx = Math.min(W - 8, Math.max(8, ex + dir * 120));
+      const pxs = c.p.map(p => p[0]), spread = Math.max(...pxs) - Math.min(...pxs), esc = c.label.replace(/[<&>]/g, m => ({ '<': '&lt;', '&': '&amp;', '>': '&gt;' }[m]));
+      if (groupsP.length === 1 && c.p.length > 1 && spread > 120) {   // e.g. both hands: label centred above, a line down to each
+        const mx = (Math.min(...pxs) + Math.max(...pxs)) / 2, my = Math.max(60, Math.min(...c.p.map(p => p[1])) - 70);
+        for (const p of c.p) html += `<circle cx="${p[0]}" cy="${p[1]}" r="2.5"/><line x1="${p[0]}" y1="${p[1]}" x2="${mx}" y2="${my}"/>`;
+        html += `<line x1="${mx - 70}" y1="${my}" x2="${mx + 70}" y2="${my}"/><text x="${mx}" y="${my - 8}" text-anchor="middle">${esc}</text>`;
+        return;
+      }
+      for (const p of c.p) html += `<circle cx="${p[0]}" cy="${p[1]}" r="2.5"/><line x1="${p[0]}" y1="${p[1]}" x2="${ex}" y2="${ey}"/>`;
+      html += `<line x1="${ex}" y1="${ey}" x2="${tx}" y2="${ey}"/><text x="${side === 'r' ? ex + 4 : ex - 4}" y="${ey - 8}" text-anchor="${side === 'r' ? 'start' : 'end'}">${c.label.replace(/[<&>]/g, m => ({ '<': '&lt;', '&': '&amp;', '>': '&gt;' }[m]))}</text>`;
+    });
+    mark.setAttribute('viewBox', `0 0 ${W} ${H}`); mark.setAttribute('width', W); mark.setAttribute('height', H);
+    mark.style.left = canvas.offsetLeft + 'px'; mark.style.top = canvas.offsetTop + 'px'; mark.innerHTML = html; mark.style.display = '';
+  }
   // picking target
   const pfb = gl.createFramebuffer(), ptex = gl.createTexture(), pdep = gl.createRenderbuffer(); let pw = 0, ph = 0;
   const pprog = mk(gl, SVS.replace('uLightVP * uM', 'uLightVP * uM'), `#version 300 es
@@ -280,6 +354,7 @@ precision mediump float; uniform vec4 uId; out vec4 f; void main(){ f = uId; }`)
     if (parts.tk_box && KIT_AT[state.product] && (state.product === 'pro' || parts.tk_pico) && (state.teleop || (includeGhosts && state.teleopGhost))) L.push(...kitItems(!state.teleop));
     if (parts.coil && state.product === 'marvin' && (state.coil || (includeGhosts && state.coilGhost))) for (const M of COILS) L.push(['coil', state.coil ? m4.mul(M, hoverM('coil')) : M, !state.coil]);   // one pair = 2 cables
     if (!a) return L;
+    if (!marvin && !(PT[state.product] && PT[state.product][state.arm])) return L;   // arm not yet swapped to this product's model: don't draw it at the wrong shoulder
     for (const s of ['L', 'R']) {
       const X = armX(s); L.push([state.arm + ':arm' + s, X, false]);
       const tcp = marvin ? a['tcp' + s] : m4.mul(X, a['tcp' + s]); let z = 0;
@@ -451,6 +526,7 @@ precision mediump float; uniform vec4 uId; out vec4 f; void main(){ f = uId; }`)
     gl.viewport(0, 0, w, h); const bg = opts.bg || [0, 0, 0]; gl.clearColor(bg[0], bg[1], bg[2], opts.bg ? 1 : 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const eye = eyeOf(c), near = Math.max(0.02, c.dist * 0.04);
     const VP = m4.mul(proj(w / h, near, 40, opts.list || opts.bg ? null : insets), m4.look(eye, c.target, [0, 0, 1]));
+    if (!opts.list && !opts.bg) { placeMark(VP); placeNudge(VP); }
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, stex);
     // ground shadow
     if (!opts.noGround) {
@@ -515,7 +591,12 @@ precision mediump float; uniform vec4 uId; out vec4 f; void main(){ f = uId; }`)
     if (pendingPick && t - lastPick > 50) { const e = pendingPick; pendingPick = null; lastPick = t; const r = canvas.getBoundingClientRect(); let h = pick((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); if (!h && hover.name && ++hover.miss < 3) h = hover.name; else if (h) hover.miss = 0; setHover(h, e); }
     for (const n of Object.keys(hover.info)) { const tgt = n === hover.name ? 0.025 : 0, cur = hover.lift[n] || 0; if (Math.abs(tgt - cur) > 1e-4) { hover.lift[n] = cur + (tgt - cur) * 0.25; dirty = true; } else if (cur !== tgt) { hover.lift[n] = tgt; dirty = true; } }
     { const dt = Math.min(0.05, (t - (KIT.t || t)) / 1000); KIT.t = t;
-      const ht = !KIT.open && (hover.name === 'tk_box' || hover.name === 'tk_lid') ? 1 : 0, ut = KIT.open ? 1 : 0;
+      const hov = !KIT.open && (hover.name === 'tk_box' || hover.name === 'tk_lid');
+      if (state.teleop && !KIT.was) KIT.seen = false; KIT.was = !!state.teleop;   // freshly added: tease again
+      if (hov || KIT.open) KIT.seen = true;
+      const tease = state.teleop && !KIT.seen && !KIT.open, ph = (t / 1000) % 3.2;   // lid lifts half way and drops every 3.2 s until the kit is noticed
+      const ht = hov ? 1 : tease && ph < 1.4 ? Math.sin(Math.PI * ph / 1.4) : 0, ut = KIT.open ? 1 : 0;
+      if (tease) dirty = true;
       if (Math.abs(KIT.h - ht) > 1e-3) { KIT.h += (ht - KIT.h) * Math.min(1, dt * 10); dirty = true; } else KIT.h = ht;
       if (KIT.u !== ut) { KIT.u = ut > KIT.u ? Math.min(1, KIT.u + dt / 1.1) : Math.max(0, KIT.u - dt / 0.8); dirty = true; } }
     if (anim) {
@@ -537,7 +618,8 @@ precision mediump float; uniform vec4 uId; out vec4 f; void main(){ f = uId; }`)
     const prev = pts.get(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
     if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (drag.d0) cam.dist = Math.min(8, Math.max(0.15, cam.dist * drag.d0 / d)); drag.d0 = d; dirty = true; return; }
     const dx = e.clientX - prev[0], dy = e.clientY - prev[1];
-    if (drag.pan) { const right = [-Math.sin(cam.yaw), Math.cos(cam.yaw), 0], s = cam.dist * 0.0016; cam.target = add(cam.target, add(scl(right, -dx * s), [0, 0, dy * s])); }
+    if (drag.pan) { if (markOn && Math.hypot(dx, dy) > 0) { markOn = null; mark.style.display = 'none'; }   // only panning clears the callouts; rotate and zoom keep them
+      const right = [-Math.sin(cam.yaw), Math.cos(cam.yaw), 0], s = cam.dist * 0.0016; cam.target = add(cam.target, add(scl(right, -dx * s), [0, 0, dy * s])); }
     else { cam.yaw -= dx * 0.008; cam.pitch = Math.max(-0.15, Math.min(1.45, cam.pitch + dy * 0.006)); }
     dirty = true;
   });
@@ -554,6 +636,17 @@ precision mediump float; uniform vec4 uId; out vec4 f; void main(){ f = uId; }`)
     body: () => items(false).filter(x => /_(body|base|head)$/.test(x[0])),
     robot: () => items(false).filter(x => /(_body|_base|_head|:arm)/.test(x[0])),
     frame: () => [['frame', m4.I]], base: () => [['base', m4.I]], ctrl: () => ctrlItems(CTRL_SET.filter(n => state.show.kit || !n.startsWith('kit_'))), psu: () => [['psu', m4.I]], coil: () => COILS.map(M => ['coil', M]), dock: () => optItems(false).filter(x => x[0] === 'opt_dock'), bay: () => optItems(false).filter(x => x[0] === 'opt_bay'),
+    compute: () => {   // Marvin Pro: compute box on the base plate behind the column; Luna / Skye: integrated in the chest
+      const B = { pro: [[-0.25, -0.19, 0.11], [-0.12, 0.19, 0.36]], luna: [[0.0, -0.12, 1.08], [0.24, 0.12, 1.34]], skye: [[0.08, -0.13, 1.05], [0.337, 0.13, 1.33]] }[state.product];
+      if (!B) return [];
+      const n = state.product + '_computebox'; parts[n] ??= { lo: B[0], hi: B[1], ext: B[1].map((v, i) => v - B[0][i]), box: true }; return [[n, m4.I]];
+    },
+    head: () => {
+      const p = state.product;
+      if (parts[p + '_head']) return [[p + '_head', m4.I]];
+      if (p === 'pro' && parts.pro_body) { parts.pro_headbox ??= { lo: [-0.06, -0.11, 1.26], hi: [0.104, 0.11, 1.385], ext: [0.164, 0.22, 0.125], box: true }; return [['pro_headbox', m4.I]]; }
+      return groups.body ? groups.body() : [];
+    },
     incl: () => { const s = state.incl; state.incl = true; const l = incItems(); state.incl = s; return l; }, teleop: () => { const s0 = KIT.u; KIT.u = state.teleop ? 1 : 0; const l = kitItems(false); KIT.u = s0; return l.map(([n, M]) => [n, M]); },
     // nothing fitted yet: frame the flange area using the outline gripper
     ee: () => { const l = items(false).filter(x => /^(ft_|cam_|grip|fakra|pin8|gport|pcable)/.test(x[0])); return l.length ? l : items(true).filter(x => x[0] === 'grip'); },
@@ -573,13 +666,18 @@ precision mediump float; uniform vec4 uId; out vec4 f; void main(){ f = uId; }`)
     setKit(open, instant) { KIT.open = !!open; if (instant) KIT.u = open ? 1 : 0; dirty = true; },
     setHoverInfo(info) { hover.info = info; },
     set(s) { for (const k in s) state[k] = (typeof s[k] === 'object' && s[k] && !Array.isArray(s[k])) ? { ...s[k] } : s[k]; dirty = true; },
-    focus(g, ms = 700) {
-      let list = typeof g === 'string' ? (groups[g] ? groups[g]() : [[g, m4.I]]) : g;
+    focus(g0, ms = 700, label = '', sub = null) {
+      const g = typeof g0 === 'string' && g0.startsWith('ee:') ? 'ee' : g0;   // ee:cam / ee:grip / ee:ft frame the hands, callouts point at that part
+      let list = typeof g === 'string' ? (g.startsWith('cam:') ? camBox(g.slice(4)) : groups[g] ? groups[g]() : [[g, m4.I]]) : g;
       if (!list.length) list = groups.all();
+      markOn = label && g !== 'all' && g !== 'arms' ? calloutsFor(g0, label, sub) : null; if (!markOn || !markOn.length) { markOn = null; mark.style.display = 'none'; }
       const single = g !== 'all' && g !== 'arms';
       const band = Math.max(0.45, 1 - insets.top - insets.bottom);   // fit inside the part of the canvas not covered by text
-      const b = viewFor(list, g === 'ctrl' || g === 'psu' ? 0.2 : g === 'ee' ? -0.35 : cam.yaw, single ? 0.4 : 0.2, canvas.width / Math.max(1, canvas.height * band));
+      const ft = g0 === 'ee:ft', pro = state.product === 'pro';
+      const b = viewFor(list, g === 'ctrl' || g === 'psu' ? 0.2 : ft ? -1.55 : g === 'ee' ? -0.8 : g === 'head' ? -0.22 : g === 'compute' ? (pro ? -2.3 : -0.35) : typeof g === 'string' && g.startsWith('cam:') ? -0.3 : g === 'teleop' ? -0.42 : cam.yaw, ft ? 0.62 : g === 'teleop' ? 0.62 : g === 'compute' ? 0.3 : g === 'cam:base' ? 0.35 : typeof g === 'string' && g.startsWith('cam:') ? 0.12 : g === 'ee' ? 0.22 : g === 'head' ? 0.12 : single ? 0.4 : 0.2, canvas.width / Math.max(1, canvas.height * band));
       if (g === 'arms') b.dist *= 1.12;
+      if (g === 'all') b.dist *= 0.88; if (g === 'teleop') b.dist *= 0.95;   // overview: a little closer
+      if (g === 'ee') b.dist *= ft ? 0.8 : 0.58; if (g === 'compute') b.dist *= pro ? 1.0 : 0.9; if (g === 'head') b.dist *= 0.9;   // close-ups
       b.dist /= band;
       anim = { t0: performance.now(), dur: ms, a: { ...cam, target: [...cam.target] }, b }; dirty = true;
       if (!ms) { Object.assign(cam, b); anim = null; }

@@ -437,5 +437,16 @@ export const EN = {
  "Intel RealSense D435（双目）": "Intel RealSense D435 (stereo)",
  "深度 & RGB 84°(H) × 58°(V)（对角 92°）": "Depth & RGB 84°(H) × 58°(V) (92° diag.)",
  "GMSL2，机身内走线（标配）": "GMSL2, routed inside the body (standard)",
- "GMSL2（FAKRA Z 型接头），机身内走线（标配）": "GMSL2 (FAKRA Z connector), routed inside the body (standard)"
+ "GMSL2（FAKRA Z 型接头），机身内走线（标配）": "GMSL2 (FAKRA Z connector), routed inside the body (standard)",
+ "机构法定名称": "Organization legal name",
+ "EIN（税号）": "EIN (Tax ID number)",
+ "联系电话": "Contact phone number",
+ "交付地址": "Delivery address",
+ "正在查看": "Viewing",
+ "D435 深度相机": "D435 depth camera",
+ "SHW5G 相机 × 2": "SHW5G cameras × 2",
+ "D435 RGB-D 相机": "D435 RGB-D camera",
+ "SENSING SHW5G RGB 相机 × 2": "SENSING SHW5G RGB cameras × 2",
+ "Intel RealSense D435 RGB-D 相机 + 2 × SENSING SHW5G RGB 相机（标配）": "Intel RealSense D435 RGB-D camera + 2 × SENSING SHW5G RGB cameras (standard)",
+ "未选择任何配件": "No item selected"
 };
