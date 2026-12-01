@@ -80,6 +80,8 @@ createViewer(document.getElementById('v3d')).then(async v=>{
 // ---------- UI pieces ----------
 const QTY={'选配 1 套':'1 套','选配 1 件':'1 件','选配 1 个':'1 个','选配 2 个':'2 个','选配 1 对':'1 对'};
 const seg=(k0,labels,recJ)=>{const k=k0.split(':')[0],std=k0!==k;return '<div class="seg">'+C.dims[D[k]].values.map((v,j)=>std&&j===0?'':'<button data-k="'+k+'" data-j="'+j+'" aria-pressed="'+(V(k)===v)+'">'+esc(t(labels?labels[j]:QTY[v]||v))+(recJ===j?rec():'')+'</button>').join('')+'</div>'};
+function toPanelTop(){   // new step: start reading from the top of the panel
+ const p=document.querySelector('.panel');if(!p)return;const hd=(document.querySelector('header')||{}).offsetHeight||0,y=Math.max(0,p.getBoundingClientRect().top+scrollY-hd);if(scrollY>y)scrollTo({top:y,behavior:'auto'})}
 const NONE_V=['不选配','无','不需要'];
 function focusBtn(b){   // "View in 3D": frame the item and point at it; warn when the card's option is set to none
  const kb=b.closest('.acc')?.querySelector('.seg [data-k]'),k=kb&&kb.dataset.k;
@@ -97,6 +99,15 @@ function inclList(){const tp=!off('teleop'),th_=/Thor/.test(V('compute'));
  if(prod().id==='pro')return [t('交流电源线 × 1'),t('急停按钮盒 × 1')];
  return [t('GameSir 无线手柄 × 1（含充电座）'),t('485 USB-A 串口调试器 × 1'),t('调试分线束 × 1'),t('100–240 V 便携充电机 × 1（含可拆卸电源线）'),
   th_?t('工业级网线 × 2 包（Thor 计算平台）'):t('工业级网线 × 1 包'),...(th_?[t('绿联 9 口 2.5GbE 以太网交换机 × 1（Thor 计算平台）')]:[]),...(tp?[t('遥操作套件内另含工业级网线 × 1')]:[])]}
+function teleopSoftware(){   // the Apex Teleop software that comes with the VR teleoperation kit, linked to the docs
+ const docs='https://docs.gentorobotics.ai/'+(lang==='en'?'':'zh-CN/')+'teleoperation/';
+ return '<div class="sub"><b>'+t('随附软件：Apex Teleop')+'</b><ul class="incl">'+[
+  '实时遥操作：头显显示机器人相机的第一人称画面，操作员的动作低延迟映射到机器人。',
+  prod().id==='pro'?'双臂遥操作：手柄控制手臂运动和夹爪开合。':'全身遥操作：双臂、躯干与移动底盘一起控制，体感追踪器跟随操作员的腰部和腿部。',
+  '数据采集：录制机器人数据与相机视频，可用 Data-Processing-Tool 转换为 LeRobot 数据集，用于训练 VLA 等模型。',
+  '提供 ROS 2 接口，便于接入您自己的程序。'
+ ].map(x=>'<li>'+t(x)+'</li>').join('')+'</ul><p class="fine">'+t('软件包括机器人端服务、电脑端界面和头显应用，随套件交付，版本与机器人软件匹配。')+' <a href="'+docs+'" target="_blank" rel="noopener">'+t('Apex Teleop 使用文档')+'</a></p></div>';
+}
 function card(k,title,note,thumb,focus,extra=''){
  const sel=k&&(k==='compute'||k.includes(':')||!off(k));
  const pic=thumb?'<div class="pic"><img src="'+thumb.src+'" alt="">'+(thumb.cap?'<em>'+t(thumb.cap)+'</em>':'')+'</div>':'';
@@ -165,7 +176,7 @@ function view(){
   h+='<p class="note8">'+t(C.notes[P.id+'Integrated'])+'</p>';
   h+=card('compute',t('计算平台'),C.notes.compute[P.id],null,'compute','<table class="cmp"><thead><tr><th>'+t('规格')+'</th>'+C.compute.cols.map((x,i)=>'<th'+(i===ci?' class="on"':'')+'>'+x+'</th>').join('')+'</tr></thead><tbody>'+C.compute.rows.map(r=>'<tr><td>'+t(r[0])+'</td><td'+(ci===0?' class="on"':'')+'>'+t(r[1])+'</td><td'+(ci===1?' class="on"':'')+'>'+t(r[2])+'</td></tr>').join('')+'</tbody></table><p class="fine">'+t(C.compute.foot)+' '+t('资料：')+C.compute.docs.map(d=>'<a href="'+d[1]+'" target="_blank" rel="noopener">'+d[0]+'</a>').join(' · ')+'</p>');
   {h+=card(null,t('标配附件（与机器人一同交付）'),P.id==='pro'?C.notes.inclPro:C.notes.incl,th('inc_'+P.id+(/Thor/.test(V('compute'))?'_t':''),'3D 模型'),'incl','<ul class="incl">'+inclList().map(x=>'<li>'+x+'</li>').join('')+'</ul>');}
-  h+=card('teleop',t('VR 遥操作套件')+' <span class="rec">KernelMind Apex</span>',P.id==='pro'?C.notes.teleop:C.notes.teleopMob,th('tk_'+P.id,'3D 模型'),'teleop','<p class="fine">'+t('在 3D 视图中将鼠标移到套件上可打开盒盖，点击可取出套件内容。')+'</p>');
+  h+=card('teleop',t('VR 遥操作套件')+' <span class="rec">KernelMind Apex</span>',P.id==='pro'?C.notes.teleop:C.notes.teleopMob,th('tk_'+P.id,'3D 模型'),'teleop',teleopSoftware()+'<p class="fine">'+t('在 3D 视图中将鼠标移到套件上可打开盒盖，点击可取出套件内容。')+'</p>');
   if(P.id!=='pro'){h+=card('dock',t('智能移动充电桩'),C.notes.dock,th('opt_dock','3D 模型'),'dock',off('dock')?'':kvTable(C.dockSpecs));
    h+=card('bay',t('独立电池充电仓'),C.notes.bay,th('opt_bay','3D 模型'),'bay',off('bay')?'':'<p class="fine"><b>'+t('输入特性')+'</b></p>'+kvTable(C.baySpecs.in)+'<p class="fine"><b>'+t('输出特性')+'</b></p>'+kvTable(C.baySpecs.out));
   }
@@ -194,7 +205,7 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||b.disabled)return;
  if(b.dataset.chip!==undefined){chipOn=+b.dataset.chip;viewer&&viewer.focus(CHIPS[chipOn][1]);document.querySelectorAll('[data-chip]').forEach(x=>x.classList.toggle('on',x===b));return}
  if(b.dataset.focus){if(viewer){if(!focusBtn(b))return;const v=document.getElementById('view'),r=v.getBoundingClientRect(),hd=(document.querySelector('header')||{}).offsetHeight||0;if(r.top<hd||r.bottom>innerHeight)scrollTo({top:scrollY+r.top-hd-8,behavior:'smooth'})}return}
- if(b.dataset.step!==undefined){let s=+b.dataset.step;if(s===1)s=2;if(s>2&&locked()){step=2;view();return}step=s;view();if(viewer&&step===4)viewer.focus('all');if(viewer&&step===0)viewer.focus('arms');if(viewer&&step===3)viewer.focus('all');return}
+ if(b.dataset.step!==undefined){let s=+b.dataset.step;if(s===1)s=2;if(s>2&&locked()){step=2;view();return}step=s;view();toPanelTop();if(viewer&&step===4)viewer.focus('all');if(viewer&&step===0)viewer.focus('arms');if(viewer&&step===3)viewer.focus('all');return}
  if(b.dataset.pick){picked=false;view();scrollTo(0,0);return}
  if(b.dataset.prod!==undefined){const P=C.products[+b.dataset.prod];if(P.id!==prod().id){changed();setV('product',C.dims[D.product].values[+b.dataset.prod]);if(!P.models.includes(V('model')))setV('model',P.models[0]);if(!isM()&&V('camera')!=='SHW5G'&&V('camera')!=='D405GA')setV('camera','SHW5G');if(!isM()){setV('gmsl','不需要');ack=false}else if(V('camera')==='SHW5G'&&off('gmsl'))setV('gmsl','GMSL2 外走线');if(!isM()||!off('camera'))setV('coil','不选配');if(P.id==='luna')setV('color','燕麦色');else if(P.id==='pro'||P.id==='skye'||V('color')==='燕麦色')setV('color','天机白');chipsHTML();}picked=true;step=0;view();scrollTo(0,0);return}
  if(b.dataset.fam){const f=C.families.find(x=>x.id===b.dataset.fam);if(!f.models.includes(V('model'))){changed();setV('model',f.models[0]);}view();if(viewer)setTimeout(()=>viewer.focus('arms'),400);return}
