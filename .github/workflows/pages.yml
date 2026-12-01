@@ -26,3 +26,12 @@ jobs:
           path: dist
       - id: deployment
         uses: actions/deploy-pages@v4
+      # Rebuild docs.gentorobotics.ai so its /configurator/ copy matches this deploy (see dylangento/gento-docs deploy.yml).
+      - name: Rebuild docs.gentorobotics.ai with the new configurator
+        env:
+          DOCS_DISPATCH_TOKEN: ${{ secrets.DOCS_DISPATCH_TOKEN }}
+        run: |
+          curl -fsS -X POST -H "Authorization: Bearer $DOCS_DISPATCH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/dylangento/gento-docs/dispatches \
+            -d '{"event_type":"configurator-updated"}'

@@ -448,5 +448,6 @@ export const EN = {
  "D435 RGB-D 相机": "D435 RGB-D camera",
  "SENSING SHW5G RGB 相机 × 2": "SENSING SHW5G RGB cameras × 2",
  "Intel RealSense D435 RGB-D 相机 + 2 × SENSING SHW5G RGB 相机（标配）": "Intel RealSense D435 RGB-D camera + 2 × SENSING SHW5G RGB cameras (standard)",
- "未选择任何配件": "No item selected"
+ "未选择任何配件": "No item selected",
+ "文档": "Docs"
 };

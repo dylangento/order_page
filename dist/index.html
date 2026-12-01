@@ -8,6 +8,7 @@
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;color:var(--ink);background:#fff;font:400 16px/1.6 var(--font);-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1}
 header{height:64px;padding:0 clamp(20px,3vw,40px);display:flex;align-items:center;justify-content:space-between;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:6}
 .brand{display:flex;align-items:center;gap:14px;color:var(--ink);text-decoration:none}.brand img{height:22px;width:auto;display:block}.brand span{font-size:15px;color:var(--muted);letter-spacing:.02em;padding-left:14px;border-left:1px solid var(--line);line-height:22px}
+.hdr-r{display:flex;align-items:center;gap:10px}.docs{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 16px;border:1px solid var(--line);border-radius:var(--pill);color:var(--ink);text-decoration:none;font-size:14px;font-weight:500}.docs:hover{border-color:var(--ink)}
 .lang{display:inline-flex;align-items:center;height:36px;padding:3px;border:1px solid var(--line);border-radius:var(--pill);gap:2px}.lang button{height:28px;min-width:44px;padding:0 12px;border:0;border-radius:var(--pill);background:transparent;font-size:14px;color:var(--muted)}.lang button[aria-pressed=true]{background:var(--ink);color:#fff}.lang button:hover:not([aria-pressed=true]){background:var(--tint);color:var(--ink)}
 small{font-size:14px;color:var(--muted)}
 main{display:grid;grid-template-columns:minmax(0,1.18fr) minmax(0,1fr)}.panel>*{max-width:860px}
@@ -79,7 +80,7 @@ button.nosel,button.nosel:hover{background:#e5484d!important;color:#fff!importan
 ul.incl{margin:6px 0 0;padding-left:18px;font-size:13px;line-height:1.6;color:#3a3f3c}
 </style>
 <header><a class="brand" href="./" id="home"><img src="logo.svg" alt="Gento"><span data-i18n="机器人配置器">机器人配置器</span></a>
-<div class="lang" role="group" data-i18n-aria="语言" aria-label="语言"><button data-lang="zh" aria-pressed="true">中文</button><button data-lang="en" aria-pressed="false">EN</button></div></header>
+<div class="hdr-r"><a class="docs" href="https://docs.gentorobotics.ai" target="_blank" rel="noopener"><span data-i18n="文档">文档</span><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2h6v6M10 2 3 9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></a><div class="lang" role="group" data-i18n-aria="语言" aria-label="语言"><button data-lang="zh" aria-pressed="true">中文</button><button data-lang="en" aria-pressed="false">EN</button></div></div></header>
 <section class="pick" id="pick" hidden></section><main><section class="stage"><div class="eyebrow">MARVIN SERIES</div><h1>Marvin</h1><p data-i18n="双臂力控机械臂">双臂力控机械臂</p>
 <div class="view" id="view"><div class="chips" id="chips"></div><div class="loading" id="loading" data-i18n="正在加载 3D 模型…">正在加载 3D 模型…</div><canvas id="v3d" tabindex="0" data-i18n-aria="Marvin 3D 配置预览，可拖动旋转" aria-label="Marvin 3D 配置预览，可拖动旋转"></canvas></div>
 <p class="hint" id="hint" data-i18n="拖动旋转 · 滚轮或双指缩放 · 右键或 Shift 拖动平移 · 双击复位。颜色与材质为示意，以实物为准。">拖动旋转 · 滚轮或双指缩放 · 右键或 Shift 拖动平移 · 双击复位。颜色与材质为示意，以实物为准。</p>

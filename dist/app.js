@@ -1,7 +1,7 @@
 import {createViewer} from './viewer.js';
 import {EN} from './i18n.js';
 // ---------- language ----------
-let lang=(()=>{try{const q=new URLSearchParams(location.search).get('lang');if(q)return q==='en'?'en':'zh';const s=localStorage.getItem('gento-lang');if(s==='en'||s==='zh')return s}catch(e){}return /^zh/i.test(navigator.language||'zh')?'zh':'en'})();
+let lang=(()=>{try{const q=new URLSearchParams(location.search).get('lang');if(q)return q==='en'?'en':'zh';if(/\/zh-CN\//i.test(location.pathname))return 'zh';const s=localStorage.getItem('gento-lang');if(s==='en'||s==='zh')return s}catch(e){}return /^zh/i.test(navigator.language||'zh')?'zh':'en'})();
 const t=s=>lang==='en'&&EN[s]!==undefined?EN[s]:s;
 const tf=(s,...a)=>t(s).replace(/\{(\d)\}/g,(_,i)=>a[i]);
 const body=document.getElementById('body'),spec=document.getElementById('spec'),steps=document.getElementById('steps');
