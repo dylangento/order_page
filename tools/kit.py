@@ -178,7 +178,8 @@ def build_mob(PLASTIC, GENERIC, ALU):
     parts[1] = (n, np.concatenate([lt, t]), np.concatenate([lc, c]), np.concatenate([lm, m]), cell, cr)
     for name, f in (('inc_pad', '../gs/GameSir-Controller-v2'), ('inc_dock', '../gs/GameSir-Charging-Dock-v2'), ('inc_485', 'Shengwei-USB-A-Serial-Debug-Adapter'),
                     ('inc_harness', 'Debug-Breakout-Harness'), ('inc_charger', '../ch/Portable-Charger-Assembly'), ('inc_mains', '../ch/Detachable-Mains-Cord'), ('inc_switch', 'UGREEN-9-Port-2p5GbE-Switch'),
-                    ('opt_dock', '../cs/Mobile-Base-Home-Dock'), ('opt_bay', '../cs/Battery-Charging-Station')):   # optional: auto-docking charger, battery charging station
+                    ('opt_dock', '../cs/Mobile-Base-Home-Dock'), ('opt_bay', '../cs/Battery-Charging-Station'),
+                    ('opt_bat_luna', '../bat/Luna-Mobile-Base-Battery'), ('opt_bat_skye', '../bat/Skye-Mobile-Base-Battery')):   # optional: auto-docking charger, battery charging station
         parts.append(floor_part(name, S + f + '.glb', PLASTIC, GENERIC, ALU))
     return parts
 

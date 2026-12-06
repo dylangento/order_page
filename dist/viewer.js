@@ -202,6 +202,7 @@ export async function createViewer(canvas, base = 'm/', extra = []) {
   }
   // optional charging equipment for Luna / Skye (x, y, yaw)
   const OPT_AT = { opt_dock: [-0.62, 0, Math.PI / 2], opt_bay: { luna: [0.23, -0.75, 0], skye: [0.33, -0.8, 0] } };   // battery station(s) in line with the KernelMind box   // dock behind the robot, docking nose towards the back of the base
+  const BAT_AT = { luna: [0.28, -1.2], skye: [0.38, -1.25] };   // first battery: in front of the charging station row
   function optItems(includeGhosts) {
     if (state.product !== 'luna' && state.product !== 'skye') return [];
     const L = [];
@@ -211,6 +212,13 @@ export async function createViewer(canvas, base = 'm/', extra = []) {
       const c = [(p.lo[0] + p.hi[0]) / 2, (p.lo[1] + p.hi[1]) / 2, p.lo[2]], w = p.hi[0] - p.lo[0];
       for (let i = 0; i < Math.max(1, cnt); i++)   // battery stations side by side (0–2)
         L.push([n, m4.mul(on ? hoverM(n) : m4.I, m4.mul(mT(a[0] - i * (w + 0.06), a[1], 0), m4.mul(mRz(a[2]), mT(-c[0], -c[1], -c[2])))), !on]);
+    }
+    // spare battery packs (any number): neat rows of 5 in front of the charging station, shell colour per product; at most 20 drawn
+    const bn = 'opt_bat_' + state.product, bp = parts[bn], bc = Math.max(0, Math.floor(+state.bat || 0));
+    if (bp && (bc > 0 || (includeGhosts && state.optGhost))) {
+      const c = [(bp.lo[0] + bp.hi[0]) / 2, (bp.lo[1] + bp.hi[1]) / 2, bp.lo[2]], w = bp.hi[0] - bp.lo[0], d = bp.hi[1] - bp.lo[1], a = BAT_AT[state.product];
+      for (let i = 0; i < Math.min(20, Math.max(1, bc)); i++)
+        L.push([bn, m4.mul(bc ? hoverM(bn) : m4.I, m4.mul(mT(a[0] - (i % 5) * (w + 0.04), a[1] - Math.floor(i / 5) * (d + 0.05), 0), mT(-c[0], -c[1], -c[2]))), !bc]);
     }
     return L;
   }
@@ -635,7 +643,7 @@ precision mediump float; uniform vec4 uId; out vec4 f; void main(){ f = uId; }`)
     armL: () => [[state.arm + ':armL', armX('L')]], armR: () => [[state.arm + ':armR', armX('R')]],
     body: () => items(false).filter(x => /_(body|base|head)$/.test(x[0])),
     robot: () => items(false).filter(x => /(_body|_base|_head|:arm)/.test(x[0])),
-    frame: () => [['frame', m4.I]], base: () => [['base', m4.I]], ctrl: () => ctrlItems(CTRL_SET.filter(n => state.show.kit || !n.startsWith('kit_'))), psu: () => [['psu', m4.I]], coil: () => COILS.map(M => ['coil', M]), dock: () => optItems(false).filter(x => x[0] === 'opt_dock'), bay: () => optItems(false).filter(x => x[0] === 'opt_bay'),
+    frame: () => [['frame', m4.I]], base: () => [['base', m4.I]], ctrl: () => ctrlItems(CTRL_SET.filter(n => state.show.kit || !n.startsWith('kit_'))), psu: () => [['psu', m4.I]], coil: () => COILS.map(M => ['coil', M]), dock: () => optItems(false).filter(x => x[0] === 'opt_dock'), bay: () => optItems(false).filter(x => x[0] === 'opt_bay'), bat: () => optItems(false).filter(x => x[0].startsWith('opt_bat_')),
     compute: () => {   // Marvin Pro: compute box on the base plate behind the column; Luna / Skye: integrated in the chest
       const B = { pro: [[-0.25, -0.19, 0.11], [-0.12, 0.19, 0.36]], luna: [[0.0, -0.12, 1.08], [0.24, 0.12, 1.34]], skye: [[0.08, -0.13, 1.05], [0.337, 0.13, 1.33]] }[state.product];
       if (!B) return [];
