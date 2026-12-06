@@ -1,6 +1,7 @@
 // Marvin 3D configurator viewer — dependency-free WebGL2 renderer.
 // Physically based shading (GGX), studio environment lighting, shadow mapping, ACES tone mapping.
 // World: Z-up, metres. Assets: m/common, m/ee, m/arm-<id> (.json + .bin).
+const VQ = new URL(import.meta.url).search;   // release tag from index.html (?v=…), added to every asset URL so a new release never mixes with cached files
 
 const MAT = [ // metal, roughness, clearcoat
   [0.0, 0.36, 0.55], // 0 shell paint (tinted), satin clear coat
@@ -115,8 +116,8 @@ const zoff = z => { const m = new Float32Array(m4.I); m[14] = z; return m; };
 
 // model binaries: <name>.bin, or <name>.b64.txt (base64 of the same bytes) where a host cannot serve .bin files
 async function loadBin(p) {
-  try { const r = await fetch(p + '.bin'); if (r.ok) return await r.arrayBuffer(); } catch (e) { }
-  const s = (await (await fetch(p + '.b64.txt')).text()).trim(), n = s.length, b = atob(s), u = new Uint8Array(b.length);
+  try { const r = await fetch(p + '.bin' + VQ); if (r.ok) return await r.arrayBuffer(); } catch (e) { }
+  const s = (await (await fetch(p + '.b64.txt' + VQ)).text()).trim(), n = s.length, b = atob(s), u = new Uint8Array(b.length);
   for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
   return u.buffer;
 }
@@ -142,10 +143,10 @@ export async function createViewer(canvas, base = 'm/', extra = []) {
     return new Promise((ok, bad) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onerror = bad; im.onload = () => {
       const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im);
       gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); ok(t); }; im.src = url; });
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); ok(t); }; im.src = /^(data|blob):/.test(url) || url.includes('?') ? url : url + VQ; });
   }
   async function load(name) {
-    const [meta, buf] = await Promise.all([fetch(base + name + '.json').then(r => r.json()), loadBin(base + name).then(gunzip)]);
+    const [meta, buf] = await Promise.all([fetch(base + name + '.json' + VQ).then(r => r.json()), loadBin(base + name).then(gunzip)]);
     for (const p of meta.parts) {
       const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
       const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(buf, p.voff, p.vcount * meta.stride), gl.STATIC_DRAW);
@@ -163,7 +164,7 @@ export async function createViewer(canvas, base = 'm/', extra = []) {
     return meta;
   }
   const arms = {}; // id -> meta (tcpL, tcpR)
-  let PT = {}; try { PT = await fetch(base + 'products.json').then(r => r.json()); } catch (e) { }
+  let PT = {}; try { PT = await fetch(base + 'products.json' + VQ).then(r => r.json()); } catch (e) { }
   const bodies = {};   // product -> loading promise
   await Promise.all([load('common'), load('ee'), ...extra.map(load)]);
 
