@@ -483,5 +483,7 @@ export const EN = {
  "规格来自星智 003 用户手册与灵境智源 N1100 用户指南（核心模组为 NVIDIA Jetson AGX Orin 64GB 与 Jetson Thor T5000），GPU 细节参考 NVIDIA 官方数据。Thor 的 AI 性能约为 AGX Orin 的 7.5 倍、能效约 3.5 倍。以出厂配置为准。":"Specs from the Xingzhi 003 user manual and the Lingjing N1100 user guide (core modules: NVIDIA Jetson AGX Orin 64GB and Jetson Thor T5000); GPU details from NVIDIA. Thor delivers about 7.5× the AI performance and 3.5× the energy efficiency of AGX Orin. The shipped configuration prevails.",
  "电池包":"Battery packs",
  "标配 1 个/台 + 备用 {0} 个（整单）":"1 per robot (standard) + {0} spare (whole order)",
- "标配 1 个/台（无备用）":"1 per robot (standard), no spares"
+ "标配 1 个/台（无备用）":"1 per robot (standard), no spares",
+ "相机线默认在手臂与机身内部走线（标配）。请注意：如使用后内走线相机线损坏，售后仅能以外走线方式维修；如更看重维护便利，可选择外走线。":"Camera cables are routed inside the arms and body by default (standard). Please note: if an internal camera cable is damaged after use, after-sales service can only repair it with external routing. If easy maintenance matters more, choose external routing.",
+ "相机线沿手臂外侧固定走线，检查和更换更方便。":"Camera cables are fixed along the outside of the arms, so they are easier to inspect and replace."
 };
