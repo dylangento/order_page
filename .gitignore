@@ -9,3 +9,6 @@ Thumbs.db
 
 # delivery zips from Claude (not part of the site)
 Claude outputs/
+
+# openai
+.openai/
