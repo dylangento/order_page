@@ -172,34 +172,27 @@ export function photonLabel(p) {
   const a = photonToAddress(p);
   return [a.line1, a.city, [a.state, a.postal].filter(Boolean).join(' '), p.country].filter(Boolean).join(', ');
 }
-// input: the street field; getCountry(): ISO code; onPick(address); lang: 'en' | 'zh'
-export function attachAddressSuggest(input, getCountry, onPick, lang) {
+// Generic suggestion list under an input. fetcher(q) resolves to [{label, sub, data}]; free text is always allowed.
+export function attachSuggest(input, fetcher, onPick, footer, minLen = 3) {
   if (input._suggest) return; input._suggest = true;
   const box = document.createElement('ul'); box.className = 'suggest'; box.setAttribute('role', 'listbox'); box.hidden = true;
   input.setAttribute('autocomplete', 'off'); input.setAttribute('aria-autocomplete', 'list');
   input.insertAdjacentElement('afterend', box);
   let timer = 0, seq = 0, items = [], active = -1;
   const close = () => { box.hidden = true; active = -1; input.setAttribute('aria-expanded', 'false'); };
-  const pick = i => { const f = items[i]; if (!f) return; close(); onPick(photonToAddress(f.properties)); };
+  const pick = i => { const it = items[i]; if (!it) return; close(); onPick(it.data, it); };
   const paint = () => {
-    box.innerHTML = items.map((f, i) => '<li role="option" data-i="' + i + '"' + (i === active ? ' aria-selected="true"' : '') + '>' + esc(photonLabel(f.properties)) + '</li>').join('') +
-      '<li class="osm" aria-hidden="true">' + (lang === 'en' ? 'Address suggestions © OpenStreetMap contributors' : '地址建议 © OpenStreetMap 贡献者') + '</li>';
+    box.innerHTML = items.map((it, i) => '<li role="option" data-i="' + i + '"' + (i === active ? ' aria-selected="true"' : '') + '>' + esc(it.label) + (it.sub ? '<small>' + esc(it.sub) + '</small>' : '') + '</li>').join('') +
+      (footer ? '<li class="osm" aria-hidden="true">' + esc(footer) + '</li>' : '');
     box.hidden = !items.length; input.setAttribute('aria-expanded', String(!!items.length));
   };
   input.addEventListener('input', () => {
     clearTimeout(timer); const q = input.value.trim();
-    if (q.length < 4) { items = []; close(); return; }
+    if (q.length < minLen) { items = []; close(); return; }
     timer = setTimeout(async () => {
-      const my = ++seq, cc = getCountry();
-      try {
-        const r = await fetch('https://photon.komoot.io/api/?limit=12&q=' + encodeURIComponent(q) + (lang === 'en' ? '&lang=en' : ''));
-        if (!r.ok || my !== seq) return;
-        const j = await r.json();
-        let f = (j.features || []).filter(x => x.properties && (x.properties.street || x.properties.housenumber || x.properties.type === 'house' || x.properties.name));
-        if (cc) f = f.filter(x => String(x.properties.countrycode || '').toUpperCase() === cc);
-        items = f.slice(0, 6); active = -1; paint();
-      } catch (e) { items = []; close(); }
-    }, 350);
+      const my = ++seq;
+      try { const r = await fetcher(q); if (my !== seq) return; items = r.slice(0, 6); active = -1; paint(); } catch (e) { if (my === seq) { items = []; close(); } }
+    }, 380);
   });
   input.addEventListener('keydown', e => {
     if (box.hidden) return;
@@ -209,5 +202,30 @@ export function attachAddressSuggest(input, getCountry, onPick, lang) {
   });
   box.addEventListener('mousedown', e => { const li = e.target.closest('li[data-i]'); if (li) { e.preventDefault(); pick(+li.dataset.i); } });
   input.addEventListener('blur', () => setTimeout(close, 150));
+}
+// street field: OpenStreetMap addresses for the selected country
+export function attachAddressSuggest(input, getCountry, onPick, lang) {
+  attachSuggest(input, async q => {
+    const r = await fetch('https://photon.komoot.io/api/?limit=12&q=' + encodeURIComponent(q) + (lang === 'en' ? '&lang=en' : ''));
+    if (!r.ok) return [];
+    const cc = getCountry(), j = await r.json();
+    let f = (j.features || []).filter(x => x.properties && (x.properties.street || x.properties.housenumber || x.properties.type === 'house' || x.properties.name));
+    if (cc) f = f.filter(x => String(x.properties.countrycode || '').toUpperCase() === cc);
+    return f.map(x => ({ label: photonLabel(x.properties), data: photonToAddress(x.properties) }));
+  }, a => onPick(a), lang === 'en' ? 'Address suggestions © OpenStreetMap contributors' : '地址建议 © OpenStreetMap 贡献者', 4);
+}
+// organization field: registered legal names from the GLEIF LEI register (open data, no key), filtered by country
+const titleCase = s => /[a-z]/.test(s) ? s : s.toLowerCase().replace(/(^|[\s\-\/(&.,'])([a-zà-ÿ])/g, (m, a, b) => a + b.toUpperCase());
+export function attachOrgSuggest(input, getCountry, onPick, lang) {
+  attachSuggest(input, async q => {
+    const cc = getCountry();
+    const u = 'https://api.gleif.org/api/v1/lei-records?page[size]=10&filter[fulltext]=' + encodeURIComponent(q) + (cc ? '&filter[entity.legalAddress.country]=' + cc : '');
+    const r = await fetch(u, { headers: { Accept: 'application/vnd.api+json' } });
+    if (!r.ok) return [];
+    const j = await r.json(), seen = new Set();
+    return (j.data || []).map(d => d.attributes && d.attributes.entity).filter(e => e && e.legalName && e.legalName.name && e.status !== 'INACTIVE')
+      .filter(e => { const k = e.legalName.name.toUpperCase(); if (seen.has(k)) return false; seen.add(k); return true; })
+      .map(e => { const a = e.legalAddress || {}; return { label: e.legalName.name, sub: [a.city && titleCase(a.city), a.country && countryName(a.country, lang)].filter(Boolean).join(' · '), data: { name: e.legalName.name, cc: a.country || '' } }; });
+  }, n => onPick(n), lang === 'en' ? 'Registered names from the GLEIF LEI register · not listed? Just type your legal name' : '注册名称来自 GLEIF LEI 公开登记库 · 没有找到？直接输入贵机构的法定名称即可', 3);
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);

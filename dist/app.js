@@ -155,7 +155,7 @@ function quoteFields(){
  const inp=(k,type='text',attrs='')=>{const rq=REQ.includes(k)||(k==='州省'&&F.stateRequired(cc()))||(k==='邮编'&&F.postalRequired(cc()));return '<input data-c="'+k+'" type="'+type+'" value="'+esc(customer[k])+'"'+(rq?' required aria-required="true"':'')+attrs+'>'};
  const tr=F.taxRule(cc());
  return fld('国家地区',t('国家/地区'),'<select data-c="国家地区" required aria-required="true"><option value="">'+t('请选择')+'</option><optgroup label="'+t('常用')+'">'+o.top.map(opt).join('')+'</optgroup><optgroup label="'+t('全部')+'">'+o.rest.map(opt).join('')+'</optgroup></select>')+
-  fld('机构法定名称',t('机构法定名称'),inp('机构法定名称','text',' autocomplete="organization"'))+
+  fld('机构法定名称',t('机构法定名称'),inp('机构法定名称','text',' autocomplete="organization" placeholder="'+t('输入名称可从登记库建议中选择，也可直接填写')+'"')+'<small class="hint">'+t('请填写营业执照或注册文件上的完整法定名称。初创或注册中的公司，可直接填写拟注册名称，例如 “XX Robotics, S.L. (en constitución)”。')+'</small>')+
   fld('税号',t('税号')+(cc()?' · '+esc(taxName()):''),inp('税号','text',' placeholder="'+esc(tr.ex||'')+'" autocomplete="off" spellcheck="false"'),'')+
   (cc()?'':'<p class="fine">'+t('请先选择国家/地区，税号与电话会按该地区的格式检查。')+'</p>')+
   fld('联系人',t('联系人'),inp('联系人','text',' autocomplete="name"'))+
@@ -168,6 +168,8 @@ function quoteFields(){
   fld('套数',t('套数'),inp('套数','number',' min="1" step="1"'))+
   fld('其他需求',t('其他需求'),'<textarea data-c="其他需求" rows="3">'+esc(customer.其他需求)+'</textarea>')}
 function wireQuote(){const s=document.querySelector('[data-c="街道地址"]');if(!s)return;
+ const o=document.querySelector('[data-c="机构法定名称"]');if(o)F.attachOrgSuggest(o,cc,n=>{changed();customer.机构法定名称=n.name;o.value=n.name;if(!cc()&&n.cc){customer.国家地区=n.cc;renderQuote()}summaryView();document.querySelector('[data-c="税号"]')?.focus()},lang==='en'?'en':'zh');
+
  F.attachAddressSuggest(s,cc,a=>{changed();if(a.cc&&a.cc!==cc()){customer.国家地区=a.cc}customer.街道地址=a.line1;customer.城市=a.city;customer.州省=a.state;customer.邮编=a.postal;renderQuote();summaryView();document.querySelector('[data-c="地址补充"]')?.focus()},lang==='en'?'en':'zh');
  F.loadPhoneLib().then(()=>{const d=document.querySelector('.tel .dial');if(d)d.textContent=F.dialCode(cc())||'+'}).catch(()=>{})}
 function renderQuote(){const q=document.getElementById('qfields');if(!q)return;q.innerHTML=quoteFields();wireQuote()}

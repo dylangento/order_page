@@ -495,5 +495,7 @@ export const EN = {
  "请填写有效的电话号码（含区号）。所选国家/地区的国际区号为 {0}。":"Please enter a valid phone number including the area code. The country calling code for the selected country is {0}.",
  "邮政编码格式不正确，请检查。":"This postal code doesn't look right. Please check it.",
  "请填写有效的邮箱地址。":"Please enter a valid email address.",
- "请填写完整的街道地址（包含门牌号），可从下拉建议中选择。":"Please enter the full street address, including the building number. You can pick one from the suggestions."
+ "请填写完整的街道地址（包含门牌号），可从下拉建议中选择。":"Please enter the full street address, including the building number. You can pick one from the suggestions.",
+ "输入名称可从登记库建议中选择，也可直接填写":"Type to see registered names, or enter your own",
+ "请填写营业执照或注册文件上的完整法定名称。初创或注册中的公司，可直接填写拟注册名称，例如 “XX Robotics, S.L. (en constitución)”。":"Enter the full legal name from your registration documents. A start-up still being registered can enter its intended name, e.g. \"XX Robotics, S.L. (en constitución)\"."
 };
