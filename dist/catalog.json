@@ -229,7 +229,7 @@
   "power": "Mean Well RSP-2000 开关电源（2000 W，AC 220 V → DC 48 V），含 3 m 电源线及 DC 48 V 转接线。",
   "frame": "双臂固定支撑架（铝合金），含安装螺钉。",
   "base": "带立柱的移动底座，地面至手臂安装中心 1200 mm，含万向脚轮与调平脚。",
-  "camera": "左右手腕各 1 套，含相机、安装支架及相机线。可选森云智能 SHW5G 广角相机（GMSL2 相机线，可选外走线或内走线），或英特尔 RealSense D405GA 近距离深度相机（USB 相机线，仅外走线）。",
+  "camera": "左右手腕各 1 套，含相机、安装支架及相机线。可选森云智能 SHW5G 广角相机或英特尔 RealSense D405GA 近距离深度相机（GMSL2 定制版），两者均使用 GMSL2 相机线，可选外走线或内走线。",
   "sensor": "安装在末端法兰与工具之间，可按左臂、右臂或双臂选配。",
   "gripper": "KernelMind Omni-Gripper 平行夹爪，双臂系统需左右臂各配 1 个。行程 90 mm，夹持力 30 N，自重 550 g。 夹爪通过末端法兰的 8Pin 接口连接，随附 8Pin 连接线（法兰 8Pin 接口 → 夹爪侧面接口）。",
   "compute": {
@@ -520,7 +520,7 @@
     ],
     [
      "传输接口",
-     "USB（非 GMSL2），随相机提供 USB 相机线，仅支持外走线"
+     "GMSL2（供应商定制 GMSL2 版本），随相机提供 GMSL2 相机线，可选外走线或内走线"
     ]
    ],
    "note": "近距离亚毫米级深度，适合抓取定位、对位装配与精细操作。",
@@ -565,7 +565,7 @@
    "use": "适合人形机器人与对重量敏感的集成"
   }
  ],
- "gmslDecoder": "Marvin 双臂不同于 Marvin Pro：Pro 自带 Orin 主机与相机解串板，Marvin 双臂不含。选择 SHW5G（GMSL2 接口）时，需要自备 GMSL2 解串板或其他方案来读取视频流。",
+ "gmslDecoder": "Marvin 双臂不同于 Marvin Pro：Pro 自带 Orin 主机与相机解串板，Marvin 双臂不含。SHW5G 与 D405GA 均通过 GMSL2 传输图像，需要自备 GMSL2 解串板或其他方案来读取视频流。",
  "missing": {
   "controller": [
    "未选配控制器模块",
@@ -583,7 +583,6 @@
    "自备安装架时可能无法协助手眼标定，也无法提供对应 URDF"
   ]
  },
- "d405Gmsl": "你在「外观与走线」中选择了 GMSL2 相机线，但 D405GA 不使用 GMSL2 相机线（通常使用其他类型的线缆），3D 预览中不显示该线缆。请与销售确认 D405GA 的线缆方案，或将相机线改为「不需要」。",
  "pinOrient": "末端法兰支持调整安装方向，可使左右双臂的 8Pin 接口均朝上（如有需要请在「其他需求」中注明）；默认按当前方向出厂。",
  "baseShip": [
   "海外交付提示",
@@ -1082,10 +1081,10 @@
  "camerasMob": {
   "D405GA": {
    "视场角": "深度 & RGB 84°(H) × 58°(V)（对角 92°）",
-   "传输接口": "GMSL2，机身内走线（标配）"
+   "传输接口": "GMSL2（供应商定制 GMSL2 版本），默认机身内走线，可选外走线"
   },
   "SHW5G": {
-   "传输接口": "GMSL2（FAKRA Z 型接头），机身内走线（标配）"
+   "传输接口": "GMSL2（FAKRA Z 型接头），默认机身内走线，可选外走线"
   }
  },
  "quoteEndpoint": "https://script.google.com/macros/s/AKfycbzQ4epR-lMB3LXZM-RYSioKaqqq7RwbbTMt0zOsaCE8sXrSFNxJASspLSbd-9QNyiJcyg/exec"

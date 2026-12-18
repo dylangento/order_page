@@ -370,7 +370,7 @@ precision mediump float; uniform vec4 uId; out vec4 f; void main(){ f = uId; }`)
       const ft = state.ft[s];
       if (ft) { L.push([ft === 'kwr' ? 'ft_kwr' : 'ft_lb63', tcp, false]); z += ft === 'kwr' ? 0.0315 : 0.033; }
       if (state.cam) { L.push([state.cam === 'd405' ? 'cam_d405' : 'cam_shw5g', m4.mul(tcp, zoff(z)), false]); }
-      if ((state.gmsl || (state.cam && state.product !== 'marvin') || state.cam === 'd405') && a['route' + s]) {
+      if ((state.gmsl || (state.cam && state.product !== 'marvin')) && a['route' + s]) {
         const c = cable(s, a, tcp, z);
         if (c) { L.push([c.name, m4.I, false], [c.cn1, c.conn, false]); if (c.conn2) L.push([c.cn2, c.conn2, false]); if (c.base) L.push([c.base, m4.I, false]); for (const M of c.clips) L.push(['clip', M, false]); }
       }
@@ -406,23 +406,24 @@ precision mediump float; uniform vec4 uId; out vec4 f; void main(){ f = uId; }`)
   }
   function cable(s, a, tcp, z) {
     const rt = a['route' + s]; if (!rt || !rt.holeT) return null;
-    const marvin0 = state.product === 'marvin', usb = state.cam === 'd405';
-    // D405GA: USB cable, external on Marvin; Pro / Luna / Skye route every camera cable inside the arm
-    const mode = !marvin0 ? 'int' : usb ? 'ext' : state.gmsl;
+    const marvin0 = state.product === 'marvin', d405 = state.cam === 'd405';
+    // both wrist cameras (SHW5G and the GMSL2 version of the D405GA) use a GMSL2 cable with FAKRA plugs:
+    // on Marvin it is routed externally or internally as chosen; Pro / Luna / Skye route every camera cable inside the arm
+    const mode = !marvin0 ? 'int' : state.gmsl;
     const W = p => m4.xf(tcp, p), Wd = d => norm(xfd(tcp, d));
     const h = rt.holeT, d = rt.holeDirT, E = rt.endT;
     let mpL, axL, loc;                         // connector pose + cable points in tool coordinates
     if (state.cam === 'shw5g') { mpL = add(SHW.p, [0, 0, z]); axL = SHW.a; }
-    else if (usb) { mpL = [0.068, 0.0355, 0.045 + z]; axL = [0, 1, 0]; }            // USB port on the side of the D405 body
+    else if (d405) { mpL = [0.068, 0.0355, 0.045 + z]; axL = [0, 1, 0]; }           // GMSL2 port on the side of the D405GA body
     else if (mode === 'int') { mpL = add(h, scl(d, 0.07)); axL = scl(d, -1); }
     else { mpL = add(E, [0, 0, 0.06]); axL = [0, 0, -1]; }
-    const boot = add(mpL, scl(axL, usb ? 0.026 : 0.042)), pre = add(boot, scl(axL, 0.012));
+    const boot = add(mpL, scl(axL, 0.042)), pre = add(boot, scl(axL, 0.012));
     if (mode === 'int') {
       const h0 = sub(h, scl(d, 0.006)), h1 = add(h, scl(d, 0.005));
       if (state.cam) {      // hug the silver ring round to the camera side, then up into the FAKRA boot
         loc = [h0, h1, ...arc(h1, pre), pre, boot];
       } else loc = [h0, h1, boot];
-    } else if (usb) {   // from the clip behind the flange, up the camera side in a gentle loop, into the side USB port
+    } else if (d405) {   // external: from the clip behind the flange, up the camera side in a gentle loop, into the side port
       loc = [[0.056, 0.012, -0.026], [0.062, 0.048, z - 0.004], [0.066, 0.08, z + 0.03], pre, boot];
     } else loc = [...(state.cam ? [pre] : []), boot];
     const marvin = state.product === 'marvin', X = armX(s), xw = p => marvin ? p : xp(X, p), xd = d => marvin ? d : xfd(X, d);
@@ -434,7 +435,7 @@ precision mediump float; uniform vec4 uId; out vec4 f; void main(){ f = uId; }`)
     const key = [state.product, state.arm, s, mode, state.cam, z].join('|'), name = 'cable' + s;
     if (cableCache[name] !== key) { cableCache[name] = key; if (parts[name]) gl.deleteVertexArray(parts[name].vao); parts[name] = tube(pts, 0.0024); }
     const conn = basis(W(mpL), Wd(axL), Wd([0, 0, 1]));
-    const cn1 = usb ? 'usbc' : 'fakra', cn2 = usb ? 'usba' : 'fakra';
+    const cn1 = 'fakra', cn2 = 'fakra';
     const clips = mode === 'ext' ? rt.clips.map(([p, t, o]) => basis(xw(p), xd(t), xd(scl(o, -1)))) : [];
     if (!marvin) {
       if (bk && mode === 'ext') for (const [p, t, o] of bk.clips) clips.push(basis(p, t, scl(o, -1)));
