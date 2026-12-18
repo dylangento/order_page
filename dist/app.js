@@ -1,6 +1,6 @@
 // cache-busting: index.html loads app.js?v=<release>; the same tag goes on every file this page loads
 const VQ=new URL(import.meta.url).search;
-const {createViewer}=await import('./viewer.js'+VQ),{EN}=await import('./i18n.js'+VQ);
+const {createViewer}=await import('./viewer.js'+VQ),{EN}=await import('./i18n.js'+VQ),F=await import('./form.js'+VQ);
 // ---------- language ----------
 let lang=(()=>{try{const q=new URLSearchParams(location.search).get('lang');if(q)return q==='en'?'en':'zh';if(/\/zh-CN\//i.test(location.pathname))return 'zh';const s=localStorage.getItem('gento-lang');if(s==='en'||s==='zh')return s}catch(e){}return /^zh/i.test(navigator.language||'zh')?'zh':'en'})();
 const t=s=>lang==='en'&&EN[s]!==undefined?EN[s]:s;
@@ -13,7 +13,8 @@ const prod=()=>C.products[C.dims[D.product].values.indexOf(V('product'))];
 const isM=()=>prod().id==='marvin';
 const vals=C.dims.map(d=>REC.includes(d.key)?d.values[1]:d.values[0]);
 const V=k=>vals[D[k]],setV=(k,v)=>{vals[D[k]]=v};
-const customer={机构法定名称:'','税号（如美国 EIN）':'',联系人:'',联系电话:'',邮箱:'',交付地址:'',套数:'1',其他需求:''};
+const customer={国家地区:F.guessCountry(),机构法定名称:'',税号:'',联系人:'',联系电话:'',邮箱:'',街道地址:'',地址补充:'',城市:'',州省:'',邮编:'',套数:'1',其他需求:''};
+const REQ=['国家地区','机构法定名称','税号','联系人','联系电话','邮箱','街道地址','城市','套数'];
 let bat=0;   // spare battery packs (Luna / Skye), any number
 let picked=false,step=0,ack=false,revision=1,exported=false;const ref='MV-'+crypto.randomUUID().slice(0,8).toUpperCase();
 const NAMES=['机械臂','外观','末端与相机','配件','配置单'];
@@ -129,12 +130,54 @@ const gmslBlock=()=>!isM()?'<div class="sub"><b>'+t('相机线走线方式')+'</
 function sensorTable(){const s=C.sensors;
  return '<table class="cmp spec1"><tbody>'+s.rows.map(r=>'<tr><td>'+t(r[0])+'</td><td>'+t(r[1])+'</td></tr>').join('')+'</tbody></table><p class="fine">'+t('资料：')+s.docs.map(d=>'<a href="'+d[1]+'" target="_blank" rel="noopener">'+t(d[0])+'</a>').join(' · ')+'</p>'}
 const CUST_KEYS=Object.keys(customer);
+// ---------- quote form: country, tax ID, phone and a structured delivery address ----------
+const cc=()=>customer.国家地区;
+const taxName=()=>F.taxRule(cc()).n[lang==='en'?1:0];
+const taxShort=(l=lang)=>F.taxRule(cc()).n[l==='en'?1:0].replace(/\s*[（(][^）)]*[)）]\s*$/,'');
+const phoneIntl=()=>F.checkPhone(cc(),customer.联系电话).intl;
+const fullAddress=()=>[customer.街道地址,customer.地址补充,customer.城市,[customer.州省,customer.邮编].filter(Boolean).join(' '),F.countryName(cc(),lang)].map(x=>String(x||'').trim()).filter(Boolean).join(', ');
+function custRows(){const nf=v=>v||t('未填写');
+ return [['国家/地区',nf(F.countryName(cc(),lang))],['机构法定名称',nf(customer.机构法定名称)],['税号',customer.税号?taxShort()+colon()+customer.税号.trim():t('未填写')],
+  ['联系人',nf(customer.联系人)],['联系电话',nf(phoneIntl())],['邮箱',nf(customer.邮箱)],['交付地址',customer.街道地址?fullAddress():t('未填写')],['套数',nf(customer.套数)]]}
+// '' when the field is fine, otherwise the message to show
+function fieldError(k,v){v=String(v||'').trim();
+ if(!v)return REQ.includes(k)||(k==='州省'&&F.stateRequired(cc()))||(k==='邮编'&&F.postalRequired(cc()))?t('请填写此项'):'';
+ if(k==='税号'){const e=F.checkTax(cc(),v);return e==='placeholder'?t('请填写真实税号，不能填写 NIL、N/A、无 等占位内容。'):e?tf('格式不符合 {0} 的规则，请检查。示例：{1}',taxName(),F.taxRule(cc()).ex||'—'):''}
+ if(k==='联系电话')return F.checkPhone(cc(),v).ok?'':tf('请填写有效的电话号码（含区号）。所选国家/地区的国际区号为 {0}。',F.dialCode(cc())||'+…');
+ if(k==='邮编')return F.checkPostal(cc(),v)?t('邮政编码格式不正确，请检查。'):'';
+ if(k==='邮箱')return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)?'':t('请填写有效的邮箱地址。');
+ if(k==='街道地址')return v.length<6||!/\d/.test(v)&&!/[\u4e00-\u9fff]{6,}/.test(v)?t('请填写完整的街道地址（包含门牌号），可从下拉建议中选择。'):'';
+ return ''}
+function quoteFields(){
+ const o=F.countryOptions(lang),opt=([c,n])=>'<option value="'+c+'"'+(c===cc()?' selected':'')+'>'+esc(n)+'</option>';
+ const fld=(k,label,inner,extra='')=>{const rq=REQ.includes(k)||(k==='州省'&&F.stateRequired(cc()))||(k==='邮编'&&F.postalRequired(cc()));
+  return '<label class="field'+(rq?' req':'')+extra+'"><span>'+label+(rq?' <span class="star" aria-hidden="true">*</span>':'')+'</span>'+inner+'<small class="err" data-err="'+k+'"></small></label>'};
+ const inp=(k,type='text',attrs='')=>{const rq=REQ.includes(k)||(k==='州省'&&F.stateRequired(cc()))||(k==='邮编'&&F.postalRequired(cc()));return '<input data-c="'+k+'" type="'+type+'" value="'+esc(customer[k])+'"'+(rq?' required aria-required="true"':'')+attrs+'>'};
+ const tr=F.taxRule(cc());
+ return fld('国家地区',t('国家/地区'),'<select data-c="国家地区" required aria-required="true"><option value="">'+t('请选择')+'</option><optgroup label="'+t('常用')+'">'+o.top.map(opt).join('')+'</optgroup><optgroup label="'+t('全部')+'">'+o.rest.map(opt).join('')+'</optgroup></select>')+
+  fld('机构法定名称',t('机构法定名称'),inp('机构法定名称','text',' autocomplete="organization"'))+
+  fld('税号',t('税号')+(cc()?' · '+esc(taxName()):''),inp('税号','text',' placeholder="'+esc(tr.ex||'')+'" autocomplete="off" spellcheck="false"'),'')+
+  (cc()?'':'<p class="fine">'+t('请先选择国家/地区，税号与电话会按该地区的格式检查。')+'</p>')+
+  fld('联系人',t('联系人'),inp('联系人','text',' autocomplete="name"'))+
+  fld('联系电话',t('联系电话'),'<span class="tel"><b class="dial">'+esc(F.dialCode(cc())||'+')+'</b>'+inp('联系电话','tel',' autocomplete="tel-national" placeholder="'+t('含区号，例如 650 555 0100')+'"')+'</span>')+
+  fld('邮箱',t('邮箱'),inp('邮箱','email',' autocomplete="email"'))+
+  '<fieldset class="addr"><legend>'+t('交付地址')+'</legend>'+
+  fld('街道地址',t('街道地址（含门牌号）'),inp('街道地址','text',' autocomplete="address-line1" placeholder="'+t('输入地址后可从建议中选择')+'"'))+
+  fld('地址补充',t('楼层、单元、收货部门（可选）'),inp('地址补充','text',' autocomplete="address-line2"'))+
+  '<div class="addr3">'+fld('城市',t('城市'),inp('城市','text',' autocomplete="address-level2"'))+fld('州省',t('州 / 省'),inp('州省','text',' autocomplete="address-level1"'))+fld('邮编',t('邮政编码'),inp('邮编','text',' autocomplete="postal-code"'))+'</div></fieldset>'+
+  fld('套数',t('套数'),inp('套数','number',' min="1" step="1"'))+
+  fld('其他需求',t('其他需求'),'<textarea data-c="其他需求" rows="3">'+esc(customer.其他需求)+'</textarea>')}
+function wireQuote(){const s=document.querySelector('[data-c="街道地址"]');if(!s)return;
+ F.attachAddressSuggest(s,cc,a=>{changed();if(a.cc&&a.cc!==cc()){customer.国家地区=a.cc}customer.街道地址=a.line1;customer.城市=a.city;customer.州省=a.state;customer.邮编=a.postal;renderQuote();summaryView();document.querySelector('[data-c="地址补充"]')?.focus()},lang==='en'?'en':'zh');
+ F.loadPhoneLib().then(()=>{const d=document.querySelector('.tel .dial');if(d)d.textContent=F.dialCode(cc())||'+'}).catch(()=>{})}
+function renderQuote(){const q=document.getElementById('qfields');if(!q)return;q.innerHTML=quoteFields();wireQuote()}
+function showErr(x){const k=x.dataset.c,m=fieldError(k,x.value),e=document.querySelector('[data-err="'+k+'"]');x.setCustomValidity(m);x.closest('.field')?.classList.toggle('bad',!!m);if(e)e.textContent=m;return m}
 
 // rows: [label (zh key, translated on display), value (already in the current language)]
 const computeName=()=>/Thor/.test(V('compute'))?t('灵境 Thor（灵境智源 N1100，NVIDIA Jetson Thor T5000，1 TB NVMe SSD，128 GB 内存）'):t('星智 003（NVIDIA Jetson AGX Orin 64GB，1 TB NVMe SSD，64 GB 内存）');
 function rows(){
  const m=model(),s=sides('sensor'),n=(s.L&&s.R)?2:1;
- const r=[['参考编号',refCode()],['日期',new Date().toLocaleDateString(lang==='en'?'en-US':'zh-CN')],...Object.entries(customer).filter(([k])=>k!=='其他需求').map(([k,v])=>[k,v||t('未填写')]),
+ const r=[['参考编号',refCode()],['日期',new Date().toLocaleDateString(lang==='en'?'en-US':'zh-CN')],...custRows(),
   ['产品',t(prod().name)+' · '+t(prod().sub)],['机械臂型号',tf('左右臂均为 {0}',m.name)+' · '+[m.reach,m.payload,m.weight].join(' / ')],
   ['相机线',off('camera')?(isM()&&!off('coil')?t('GMSL2 相机线 × 1 对（2 根，盘卷交付）'):t('不需要')):!isM()?(off('route')?t('机身内走线（标配）'):t('外走线（客户选择）')):tf('GMSL2 相机线，{0}（随相机提供）',t(V('gmsl').replace('GMSL2 ','')))],...(isM()&&!off('camera')&&V('gmsl')==='GMSL2 内走线'?[['内走线风险',t(ack?'客户已确认线缆弯折、信号与维护风险':'待确认')]]:[]),
   ['腕部相机套件',off('camera')?t('不选配'):tf('{0}（左右臂各 1 套）',V('camera'))],...(!off('camera')&&isM()?[['相机接入提示',t('需自备 GMSL2 解串板读取视频流（Marvin 双臂不含 Orin 与解串板）')]]:[]),
@@ -197,16 +240,15 @@ function view(){
   if(off('camera'))h+=card('coil',t('GMSL2 相机线'),C.notes.coil,th('coil'),'coil');
   h+=card('base',t('机器人底座'),C.notes.base,th('base'),'base',off('base')?'':'<p class="warn"><b>'+t(C.baseShip[0])+colon()+'</b>'+t(C.baseShip[1])+'<br>'+t(C.baseShip[2])+'</p>');
  }
- if(step===4)h+=(viewer?'<h3>'+t('配置效果图')+'</h3><img class="shot" id="shot" alt="'+t('当前配置的 3D 效果图')+'">':'')+(missing().length?'<div class="warn"><b>'+t('以下官方推荐配件未选配：')+'</b><ul class="misslist">'+missing().map(k=>'<li><b>'+t(C.dims[D[k]].label)+'</b>'+colon()+t(C.missing[k][1])+'</li>').join('')+'</ul><button data-step="3">'+t('返回配件选择')+'</button></div>':'')+'<details open id="quote"><summary>'+t('询价信息')+'</summary><p class="fine">'+t('带 * 的为必填项。')+'</p>'+Object.entries(customer).map(([k,v])=>{const rq=REQ.includes(k),ra=rq?' required aria-required="true"':'';return '<label class="field'+(rq?' req':'')+'">'+t(k)+(rq?' <span class="star" aria-hidden="true">*</span>':'')+(k==='其他需求'?'<textarea data-c="'+k+'" rows="3">'+esc(v)+'</textarea>':(k==='交付地址'?'<textarea data-c="'+k+'" rows="2"'+ra+'>'+esc(v)+'</textarea>':'<input data-c="'+k+'" type="'+(k==='套数'?'number':k==='邮箱'?'email':k==='联系电话'?'tel':'text')+'" '+(k==='套数'?'min="1" step="1"':'')+ra+' value="'+esc(v)+'">'))+'</label>'}).join('')+'</details><h3>'+t('配置明细')+'</h3><div id="summary"></div>';
+ if(step===4)h+=(viewer?'<h3>'+t('配置效果图')+'</h3><img class="shot" id="shot" alt="'+t('当前配置的 3D 效果图')+'">':'')+(missing().length?'<div class="warn"><b>'+t('以下官方推荐配件未选配：')+'</b><ul class="misslist">'+missing().map(k=>'<li><b>'+t(C.dims[D[k]].label)+'</b>'+colon()+t(C.missing[k][1])+'</li>').join('')+'</ul><button data-step="3">'+t('返回配件选择')+'</button></div>':'')+'<details open id="quote"><summary>'+t('询价信息')+'</summary><p class="fine">'+t('带 * 的为必填项。')+'</p><div id="qfields">'+quoteFields()+'</div>'+'</details><h3>'+t('配置明细')+'</h3><div id="summary"></div>';
  const nx=step===0?2:step+1,pv=step===2?0:step-1;const next=step<4?'<button class="next" data-step="'+nx+'"'+(step===2&&locked()?' disabled':'')+'>'+t('下一步')+' · '+names[nx]+'</button>':'<button class="next" id="pdf">'+t('下载配置单 PDF')+'</button><button id="mail">'+t('通过邮件询价')+'</button>';
  body.innerHTML=h+'<div class="actions">'+(step?'<button data-step="'+pv+'">'+t('上一步')+'</button>':'<button data-pick="1">'+t('上一步')+'</button>')+next+'</div>'+(step===2&&locked()?'<p class="block">'+t('请先勾选上方的内走线风险确认，才能继续下一步。')+'</p>':'')+(step===4?'<p class="quiet">'+t('邮件询价会打开邮件草稿。请附上下载的 PDF 和定制资料，再发送给 Gento。')+' '+t('邮箱')+colon()+'<a href="mailto:sales@gentorobotics.ai">sales@gentorobotics.ai</a></p>':'');
- if(step===4){summaryView();if(viewer)setTimeout(()=>{const s=document.getElementById('shot');if(s)s.src=viewer.snapshot(1200,800)},400)}
+ if(step===4){summaryView();wireQuote();if(viewer)setTimeout(()=>{const s=document.getElementById('shot');if(s)s.src=viewer.snapshot(1200,800)},400)}
 }
 function summaryView(){document.getElementById('summary').innerHTML=rows().map(([k,v])=>'<div class="line"><span>'+t(k)+'</span><b>'+esc(v)+'</b></div>').join('')}
-const REQ=['机构法定名称','税号（如美国 EIN）','联系人','联系电话','邮箱','交付地址','套数'];
 function valid(){if(locked()){step=2;view();document.getElementById('ack').focus();return false}
  const fs=[...document.querySelectorAll('[data-c]')];let first=null;
- for(const x of fs){x.setCustomValidity(x.required&&!x.value.trim()?t('请填写此项'):'');const ok=x.checkValidity();x.closest('.field')?.classList.toggle('bad',!ok);if(!ok&&!first)first=x}
+ for(const x of fs){const m=showErr(x);if(m&&!first)first=x}
  if(first){const d=document.getElementById('quote');if(d)d.open=true;first.scrollIntoView({block:'center'});first.focus({preventScroll:true});first.reportValidity();return false}
  return true}
 function setLang(l){if(l===lang)return;lang=l;try{localStorage.setItem('gento-lang',l)}catch(e){}staticText();chipsHTML();if(viewer)viewer.setHoverInfo(hoverInfo());view()}
@@ -233,14 +275,18 @@ document.addEventListener('input',e=>{const x=e.target;if(x.dataset&&x.dataset.c
 document.addEventListener('input',e=>{if(e.target.id==='bat'&&e.target.value!=='')setBat(e.target.value,false)});
 document.addEventListener('keydown',e=>{if(e.target.id==='bat'&&e.key==='Enter')e.target.blur()});
 document.addEventListener('change',e=>{const x=e.target;if(x.id==='bat'){setBat(x.value,true);const bx=document.getElementById('batbox');if(bx&&x.value!==String(bat)){bx.innerHTML=batStep()}if(viewer&&bat)viewer.focus('bat',500,t('备用电池包'));return}if(x.id==='ack'){changed();ack=x.checked;view()}});
-document.addEventListener('input',e=>{if(e.target.dataset.c){changed();customer[e.target.dataset.c]=e.target.value;summaryView()}});
+document.addEventListener('input',e=>{const x=e.target;if(x.dataset.c){changed();customer[x.dataset.c]=x.value;if(x.closest('.field.bad'))showErr(x);summaryView()}});
+document.addEventListener('focusout',e=>{const x=e.target;if(!x.dataset||!x.dataset.c||!x.closest('#qfields'))return;
+ if(x.dataset.c==='联系电话'&&x.value.trim()){const p=F.checkPhone(cc(),x.value);if(p.ok&&p.shown){x.value=p.shown;customer.联系电话=p.shown;summaryView()}}
+ if(x.value.trim())showErr(x)});
+document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.c==='国家地区'){customer.国家地区=e.target.value;renderQuote();summaryView();document.querySelector('[data-c="国家地区"]')?.focus()}});
 // quote sheet: after the required fields are filled, each PDF save or email sends the configuration to the
 // Google Apps Script web app in C.quoteEndpoint, which makes (or updates) a quote tab named after the reference code
 function quoteData(action){
  const L=lang;lang='en';let list;try{list=rows().map(([k,v])=>[t(k),String(v)])}finally{lang=L}
  const s=sides('sensor'),P=prod();
  return {ref:refCode(),action,lang:L,sentAt:new Date().toISOString(),page:location.href.split('#')[0],
-  customer:{organization:customer['机构法定名称'],taxId:customer['税号（如美国 EIN）'],contact:customer['联系人'],phone:customer['联系电话'],email:customer['邮箱'],address:customer['交付地址'],sets:Math.max(1,parseInt(customer['套数'],10)||1),notes:customer['其他需求']},
+  customer:{organization:customer.机构法定名称,country:F.countryName(cc(),'en'),countryCode:cc(),taxIdType:taxShort('en'),taxId:customer.税号.trim(),contact:customer.联系人,phone:phoneIntl(),email:customer.邮箱,address:(()=>{const L=lang;lang='en';try{return fullAddress()}finally{lang=L}})(),addressParts:{line1:customer.街道地址,line2:customer.地址补充,city:customer.城市,state:customer.州省,postal:customer.邮编},sets:Math.max(1,parseInt(customer['套数'],10)||1),notes:customer['其他需求']},
   config:{product:P.id,model:V('model'),compute:isM()?'':(/Thor/.test(V('compute'))?'thor':'orin'),camera:off('camera')?'':V('camera'),
    cameraRouting:isM()?(off('gmsl')?'':V('gmsl')==='GMSL2 内走线'?'internal':'external'):(off('route')?'internal':'external'),gmslCablePair:isM()&&!off('coil'),
    forceSensors:sensorOn()?(s.L?1:0)+(s.R?1:0):0,forceSensorModel:sensorOn()?V('sensorModel'):'',grippers:off('gripper')?0:2,
